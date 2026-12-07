@@ -67,7 +67,7 @@ Para revisar **antes** de X0, basta acordar la interfaz y el esperado de cada co
 
 - I1: conformidad con la interfaz lógica y las reglas de entrada anteriores; sin congelar población, ventanas ni nombres físicos.
 - I2: conformidad registrada en el [PR #1](https://github.com/KiritoHyrules/FinSight-Cloud/pull/1) para invocación y retorno, entrada sin etiquetas, separación candidato/publicado, huellas, publicador único y punteros de continuidad y predicción separados. Los permisos efectivos y nombres físicos se validarán en X0.
-- I3: conformidad con la interfaz lógica consumidora comunicada por I3 por canal interno y registrada por I2 en el hilo del [PR #1]. No se presenta como una aprobación directa de I3 en GitHub.
+- I3: conformidad con la interfaz lógica consumidora comunicada por I3 por canal interno y [registrada por I2](https://github.com/KiritoHyrules/FinSight-Cloud/pull/1#issuecomment-7472111289) el 2026-12-07. No se presenta como una aprobación directa de I3 en GitHub.
 - Versión aprobada: **v0.1**, interfaz lógica original. Referencia: hilo de ratificación del [PR #1]. La integración se identifica por separado mediante el SHA de squash.
 - Fuera de esta aprobación: extensión ordinal, evidencias de D1, nombres físicos, permisos efectivos y ejecución de X0. Hasta ratificar la extensión, los resultados ordinales quedan en el entorno experimental autorizado y no se publican como predicciones operativas actuales.
 
