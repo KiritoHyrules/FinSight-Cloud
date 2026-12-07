@@ -35,6 +35,13 @@ USING (
       "null_savings": 0,
       "zero_savings": 286679,
       "negative_savings": 0,
+      "month12_rows": 781206,
+      "sum_savings": 27878375.5445,
+      "per_period_rows": {
+        "period_1": 944828, "period_2": 958579, "period_3": 976760,
+        "period_4": 998338, "period_5": 1003711, "period_6": 999663,
+        "period_7": 988250, "period_8": 990421, "period_9": 1016010
+      },
       "ids_in_multiple_periods": 0,
       "months_valid": true,
       "protocol_a": {"train_pairs": 5351169, "validation_pairs": 1799343, "test_pairs": 923985},
@@ -42,7 +49,7 @@ USING (
     }') AS MANIFEST
 ) s
 ON t.DATASET_VERSION = s.DATASET_VERSION
-WHEN MATCHED AND t.SHA256 <> s.SHA256 THEN UPDATE SET
+WHEN MATCHED AND (t.SHA256 <> s.SHA256 OR t.MANIFEST <> s.MANIFEST) THEN UPDATE SET
   t.SHA256 = s.SHA256, t.SOURCE_BYTES = s.SOURCE_BYTES, t.GZ_BYTES = s.GZ_BYTES,
   t.EXPECTED_ROWS = s.EXPECTED_ROWS, t.EXPECTED_ENTITIES = s.EXPECTED_ENTITIES,
   t.MANIFEST = s.MANIFEST, t.REGISTERED_AT = SYSDATE()

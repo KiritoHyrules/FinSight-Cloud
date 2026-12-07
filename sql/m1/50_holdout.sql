@@ -114,8 +114,9 @@ def run(session, dataset_version, config_hash, audit_id):
 
     run_id = session.sql('SELECT UUID_STRING()').collect()[0][0]
     session_id = session.sql('SELECT CURRENT_SESSION()').collect()[0][0]
-    query_tag = 'FINSIGHT_I1_M1_HOLDOUT_' + purpose
-    session.sql('ALTER SESSION SET QUERY_TAG = ?', params=[query_tag]).collect()
+    # A procedure cannot set its own query tag (ALTER SESSION is rejected inside one);
+    # the caller tags the session and this records the tag actually in force.
+    query_tag = session.sql('SELECT CURRENT_QUERY_TAG()').collect()[0][0] or None
 
     # The one place that enforces single selection at the storage level.
     session.sql(

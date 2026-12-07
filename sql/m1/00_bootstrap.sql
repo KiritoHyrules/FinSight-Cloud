@@ -164,3 +164,15 @@ CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I1.M1_HOLDOUT_EVALS (
   EXECUTED_AT TIMESTAMP_NTZ NOT NULL DEFAULT SYSDATE(),
   CONSTRAINT M1_HOLDOUT_EVALS_PK PRIMARY KEY (CONFIG_HASH, PURPOSE, AUDIT_ID)
 );
+-- The real query id of each CALL, captured by the caller. A stored procedure cannot
+-- tag its own session or observe the id of its own CALL, so the caller records it.
+-- Append-only: this table exists to be auditable, never to be edited.
+CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I1.M1_CALL_EVIDENCE (
+  RUN_ID        TEXT NOT NULL,
+  STAGE         TEXT NOT NULL,
+  QUERY_TAG     TEXT,
+  CALL_QUERY_ID TEXT NOT NULL,
+  SESSION_ID    TEXT,
+  CAPTURED_AT   TIMESTAMP_NTZ NOT NULL DEFAULT SYSDATE(),
+  CONSTRAINT M1_CALL_EVIDENCE_PK PRIMARY KEY (RUN_ID, STAGE)
+);

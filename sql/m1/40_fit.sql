@@ -146,24 +146,29 @@ def run(session, dataset_version, protocol_variant, feature_column):
 
     run_id = session.sql('SELECT UUID_STRING()').collect()[0][0]
     session_id = session.sql('SELECT CURRENT_SESSION()').collect()[0][0]
-    query_tag = 'FINSIGHT_I1_M1_FIT_RUN'
-    session.sql('ALTER SESSION SET QUERY_TAG = ?', params=[query_tag]).collect()
-    last_query_id = session.sql('SELECT LAST_QUERY_ID()').collect()[0][0]
+    # A procedure cannot tag its own session: ALTER SESSION and Snowpark's
+    # session.query_tag both emit one, and Snowflake rejects that statement type
+    # inside a procedure. The caller sets the tag; we record the one in force.
+    query_tag = session.sql('SELECT CURRENT_QUERY_TAG()').collect()[0][0] or None
 
     session.sql(
         """
         INSERT INTO EXAMEN_G9.DEV_I1.M1_RUNS
           (RUN_ID, EXECUTED_AT, DATASET_VERSION, CONFIG_HASH, PROCEDURE_VERSION,
            PROTOCOL, PROTOCOL_VARIANT, USE_STATUS, PHASE_EVALUATED, HOLDOUT_READ,
-           N_TRAIN, N_VALIDATION, N_TEST, SLOPE, INTERCEPT, SESSION_ID, QUERY_TAG,
-           LAST_QUERY_ID)
+           N_TRAIN, N_VALIDATION, N_TEST, SLOPE, INTERCEPT, SESSION_ID, QUERY_TAG)
         VALUES (?, SYSDATE(), ?, ?, ?, 'ORDINAL_EXPERIMENTAL', ?, 'EXPERIMENTAL',
-                'VALIDATION', FALSE, ?, ?, 0, ?, ?, ?, ?, ?)
+                'VALIDATION', FALSE, ?, ?, 0, ?, ?, ?, ?)
         """,
         params=[run_id, dataset_version, digest, PROCEDURE_VERSION, protocol_variant,
-                n_train, int(overall['N']), slope, intercept, session_id, query_tag,
-                last_query_id],
+                n_train, int(overall['N']), slope, intercept, session_id, query_tag],
     ).collect()
+
+    # LAST_QUERY_ID() returns the id of the statement executed before the current one,
+    # so reading it right after the evidence insert yields that insert's id. It is
+    # returned to the caller rather than written back: M1_RUNS is append-only, and a
+    # procedure cannot observe the id of its own CALL from the inside.
+    run_insert_query_id = session.sql('SELECT LAST_QUERY_ID()').collect()[0][0]
 
     session.sql(
         """
@@ -233,6 +238,6 @@ def run(session, dataset_version, protocol_variant, feature_column):
             'by_segment': per_segment,
         },
         'query_tag': query_tag,
-        'last_query_id_after_run_insert': last_query_id,
+        'run_insert_query_id': run_insert_query_id,
     }, sort_keys=True, default=str)
 $$;

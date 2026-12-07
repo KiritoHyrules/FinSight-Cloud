@@ -50,6 +50,9 @@ def run(session, dataset_version, protocol_variant, stage_bytes):
     )
     if not manifest:
         raise ValueError('No manifest registered for dataset_version ' + str(dataset_version))
+    manifest_json = manifest['MANIFEST']
+    if isinstance(manifest_json, str):
+        manifest_json = json.loads(manifest_json)
 
     def check(name, observed, expected, ok=None, note=None):
         passed = (observed == expected) if ok is None else bool(ok)
@@ -59,9 +62,14 @@ def run(session, dataset_version, protocol_variant, stage_bytes):
         if not passed:
             failures.append(name)
 
-    # 1. The uploaded file is the file the manifest describes.
-    check('stage_bytes', stage_bytes, manifest['GZ_BYTES'],
-          note='LIST reports bytes; SHA-256 was verified client-side before PUT.')
+    # 1. Identity of the loaded file. Byte size is NOT identity: PUT re-packaged the gzip
+    #    (size and MD5 changed, content did not). The content fingerprint below is the
+    #    real proof; the size delta is recorded for the audit trail.
+    staged_delta = None if stage_bytes is None else int(stage_bytes) - int(manifest['GZ_BYTES'])
+    report['stage_bytes_delta'] = staged_delta
+    check('stage_size_plausible', staged_delta, None,
+          ok=staged_delta is None or abs(staged_delta) <= max(4096, manifest['GZ_BYTES'] // 100),
+          note='byte identity is not claimed; upload may re-package the gzip')
 
     # 2. Loaded rows and grain.
     staging = one(
@@ -92,7 +100,40 @@ def run(session, dataset_version, protocol_variant, stage_bytes):
     check('bad_month', int(staging['BAD_MONTH'] or 0), 0)
     check('bad_period', int(staging['BAD_PERIOD'] or 0), 0)
 
-    # 3. One entity belongs to exactly one cohort.
+    # 3. Content fingerprint. This is what actually proves the loaded rows are the
+    #    extracted rows: exact aggregates and per-period counts, not byte length.
+    fingerprint = one(
+        session,
+        """
+        SELECT ROUND(SUM(SAVINGS_INDEX), 4) AS SUM_SAVINGS,
+               SUM(CASE WHEN SAVINGS_INDEX = 0 THEN 1 ELSE 0 END) AS ZEROS,
+               SUM(CASE WHEN SAVINGS_INDEX < 0 THEN 1 ELSE 0 END) AS NEGATIVES,
+               SUM(CASE WHEN MONTH = 12 THEN 1 ELSE 0 END) AS MONTH12
+        FROM EXAMEN_G9.DEV_I1.M1_STG_SAVINGS
+        """,
+    )
+    check('sum_savings',
+          round(float(fingerprint['SUM_SAVINGS'] or 0), 4),
+          round(float(manifest_json['sum_savings']), 4))
+    check('zero_savings', int(fingerprint['ZEROS'] or 0),
+          int(manifest_json['zero_savings']))
+    check('negative_savings', int(fingerprint['NEGATIVES'] or 0),
+          int(manifest_json['negative_savings']))
+    check('month12_rows', int(fingerprint['MONTH12'] or 0),
+          int(manifest_json['month12_rows']))
+
+    expected_periods = manifest_json['per_period_rows']
+    for row in session.sql(
+        """
+        SELECT PERIOD, COUNT(*) AS N FROM EXAMEN_G9.DEV_I1.M1_STG_SAVINGS
+        GROUP BY PERIOD ORDER BY PERIOD
+        """,
+    ).collect():
+        record = row.as_dict()
+        check('rows_' + record['PERIOD'], int(record['N'] or 0),
+              int(expected_periods[record['PERIOD']]))
+
+    # 4. One entity belongs to exactly one cohort.
     multi = one(
         session,
         """
@@ -104,7 +145,7 @@ def run(session, dataset_version, protocol_variant, stage_bytes):
     )
     check('id_in_multiple_periods', int(multi['N'] or 0), 0)
 
-    # 4. Union cardinality: features and labels partition the staging keys by month.
+    # 5. Union cardinality: features and labels partition the staging keys by month.
     derived = one(
         session,
         """
@@ -128,7 +169,7 @@ def run(session, dataset_version, protocol_variant, stage_bytes):
     check('feature_rows', int(derived['FEATURE_ROWS'] or 0), int(expected_feature_rows),
           note='staging rows minus the month-12 origin months')
 
-    # 5. Eligible pairs per phase against the manifest for the chosen variant.
+    # 6. Eligible pairs per phase against the manifest for the chosen variant.
     quality = session.sql(
         """
         SELECT PHASE, ELIGIBLE_PAIRS, DUPLICATE_KEYS, NULL_FEATURES, NULL_LABELS,
@@ -140,7 +181,6 @@ def run(session, dataset_version, protocol_variant, stage_bytes):
     ).collect()
     if not quality:
         raise ValueError('No quality rows for variant ' + str(protocol_variant))
-    manifest_json = manifest['MANIFEST']
     expected = (manifest_json['protocol_a'] if protocol_variant == 'ORDINAL_A'
                 else manifest_json['protocol_b'])
     report['quality'] = [row.as_dict() for row in quality]

@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import io
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -90,6 +91,115 @@ class OrchestrationTests(unittest.TestCase):
         code, _ = run_main(["--dataset-version", "v", "--file", str(self.path),
                             "--sha256", "deadbeef", "--authorization", "I2-REF-TEST"])
         self.assertEqual(code, 1)
+
+    # --- holdout discipline -------------------------------------------------
+
+    def _stub(self, acceptance):
+        size = self.path.stat().st_size
+
+        def fake_snow(connection, statement=None, *, file=None):
+            text = statement or ""
+            if text.startswith("LIST @"):
+                return ('[{"name": "a.gz", "size": %d}]' % size, [])
+            if "M1_BUILD_DATASET" in text:
+                return ("", [[{"M1_BUILD_DATASET": "BUILT: 1 feature rows, 1 label rows."}]])
+            if "M1_QUALITY_GATE" in text:
+                return ("", [[{"M1_QUALITY_GATE": json.dumps(
+                    {"passed": True, "checks": [], "failures": []})}]])
+            if "M1_FREEZE_CONFIG" in text:
+                return ("", [[{"M1_FREEZE_CONFIG": json.dumps(
+                    {"frozen": True, "config_hash": "hash-1"})}]])
+            if file is not None and Path(file).name == "10_ingest.sql":
+                return ("", [[{"CHECK_NAME": "ROWS", "OBSERVED": 1, "EXPECTED": 1}]])
+            return ("", [])
+
+        def fake_call(connection, tag, statement):
+            return ({"run_id": "run-1", "config_hash": "hash-1",
+                     "model_version": "m1-x", "use_status": "EXPERIMENTAL",
+                     "holdout_read": False, "n_train": 10, "n_validation": 5,
+                     "validation": {"acceptance": acceptance,
+                                    "model_mae": 2.0, "persistence_mae": 1.0}},
+                    "qid-1")
+
+        return fake_snow, fake_call
+
+    def _run_all(self, acceptance):
+        fake_snow, fake_call = self._stub(acceptance)
+        original = (m1_remote.snow_sql, m1_remote.call_tagged)
+        m1_remote.snow_sql, m1_remote.call_tagged = fake_snow, fake_call
+        try:
+            code, out = run_main(self.base("--stage", "all", "--freeze-by", "REVIEWER"))
+        finally:
+            m1_remote.snow_sql, m1_remote.call_tagged = original
+        self.assertEqual(code, 0, out)
+        report = json.loads(out)
+        return [entry["action"] for entry in report["log"]], report
+
+    def test_missing_the_criterion_keeps_the_reserved_partition_sealed(self):
+        actions, report = self._run_all("EXPERIMENTAL_BASELINE_PREFERRED")
+        self.assertIn("holdout_withheld", actions)
+        self.assertNotIn("frozen", actions)
+        self.assertNotIn("scored", actions)
+        self.assertNotIn("holdout", report["stages"])
+
+    def test_passing_the_criterion_reaches_the_freeze(self):
+        actions, report = self._run_all("EXPERIMENTAL_ADOPTED")
+        self.assertNotIn("holdout_withheld", actions)
+        self.assertIn("frozen", actions)
+        # "all" stops at the freeze by design: opening the reserved partition is its
+        # own command with an explicit frozen hash.
+        self.assertNotIn("scored", actions)
+        self.assertEqual(report["stages"], ["bootstrap", "register", "upload", "ingest",
+                                           "build", "gate", "fit", "freeze"])
+
+    def test_a_multiline_statement_is_folded_onto_one_line(self):
+        seen = {}
+
+        class Completed:
+            returncode = 0
+            stdout = "[]"
+            stderr = ""
+
+        def fake_run(command, **kwargs):
+            seen["command"] = command
+            return Completed()
+
+        original = (m1_remote.subprocess.run, m1_remote.snow_executable)
+        m1_remote.subprocess.run = fake_run
+        m1_remote.snow_executable = lambda: "snow"
+        try:
+            m1_remote.snow_sql("conn", "\n        INSERT INTO T (A, B)\n        VALUES (1, 2)\n        ")
+        finally:
+            m1_remote.subprocess.run, m1_remote.snow_executable = original
+        # Only the first line of a -q argument is executed, so the whole statement has
+        # to arrive on one line.
+        self.assertEqual(seen["command"][-1], "INSERT INTO T (A, B) VALUES (1, 2)")
+        self.assertNotIn("\n", seen["command"][-1])
+
+    def test_the_cli_is_kept_non_interactive_when_output_is_captured(self):
+        env = m1_remote.cli_env()
+        if not sys.stdout.isatty():
+            self.assertEqual(env["TERM"], "dumb")
+            self.assertEqual(env["NO_COLOR"], "1")
+
+    def test_the_call_query_id_is_persisted_as_evidence(self):
+        fake_snow, fake_call = self._stub("EXPERIMENTAL_ADOPTED")
+        statements = []
+
+        def recording_snow(connection, statement=None, *, file=None):
+            statements.append(statement or "")
+            return fake_snow(connection, statement=statement, file=file)
+
+        original = (m1_remote.snow_sql, m1_remote.call_tagged)
+        m1_remote.snow_sql, m1_remote.call_tagged = recording_snow, fake_call
+        try:
+            run_main(self.base("--stage", "fit"))
+        finally:
+            m1_remote.snow_sql, m1_remote.call_tagged = original
+        inserts = [s for s in statements if "M1_CALL_EVIDENCE" in s]
+        self.assertEqual(len(inserts), 1)
+        self.assertIn("qid-1", inserts[0])
+        self.assertIn("FINSIGHT_I1_M1_FIT_RUN", inserts[0])
 
 
 if __name__ == "__main__":
