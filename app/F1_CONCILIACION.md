@@ -1,0 +1,10 @@
+# Conciliación F1 de K03 y K04
+
+El tablero de conciliación lee `V_PC4_KPI_CORTE` para C1 y C2 y comprueba primero que el hecho de ahorro del corte contiene únicamente `period_1`. El comparativo inicial usa el ámbito completo autorizado, con el mismo corte, período y unidad en el recálculo independiente de I2, la consulta del tablero y el CSV. Usar los valores sin redondear y tolerancia absoluta `1e-6`. Si falta un agregado único, se detiene la comparación.
+
+1. Configurar en la copia privada al visitante autorizado para ver el agregado completo. Desplegar en el esquema propio de I3 con el entorno de warehouse validado en U1 y con autorización de I2.
+2. Ejecutar el oráculo independiente de I2 para C1 y C2 con `period_1`, usando el mismo ámbito. Registrar numeradores, denominadores, observado, esperado, QID y primer fallo por corte.
+3. Abrir el tablero, seleccionar cada corte y descargar su CSV. Conciliar las tres fuentes y documentar la corrección histórica.
+4. Para el caso segmentado y el detalle de F1, acordar con I2 el segmento autorizado, su clave en el corte y la relación que aplica el permiso antes de calcular los KPI. Este tablero de conciliación solo expone el agregado completo a su visitante autorizado.
+
+En la revisión local se recalcularon las referencias privadas de C1 y C2 desde sus componentes. El resultado C2 ya reportado por I2 coincide con la referencia privada de ambos KPI. La comprobación de C1 y C2 desde el tablero y la aceptación F1 siguen pendientes de ejecución cloud.
