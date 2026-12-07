@@ -168,19 +168,20 @@ independiente, dentro de `1e-6`. Los cuatro desgloses por corte y mes
 coinciden en filas y sumas con SQL y el agregado mensual. Los resultados
 M1 y M2 V1 reportados coinciden con la publicación experimental vigente.
 
-Las cinco capturas de la sesión completa se cotejaron con los QID del
-despliegue y los valores reportados por el participante. El participante confirmó que sus dos CSV coinciden con
-la pantalla. Los originales de esa sesión quedan pendientes de incorporación
-en la evidencia restringida. La sesión restringida conserva sus cuatro
-capturas y dos CSV ya verificados.
+Las cinco capturas y los dos CSV originales de la sesión completa se
+cotejaron con los QID del despliegue y los valores reportados por el
+participante. Los CSV corresponden a C1/C2, `period_1`, ámbito completo,
+cohorte 7 y mes ordinal 11. En ambos archivos, los seis KPI concilian
+con SQL, K03/K04 con el oráculo a `1e-6`, y las salidas experimentales
+coinciden con la publicación vigente. La sesión restringida conserva sus
+cuatro capturas y dos CSV ya verificados.
 
 - **F1 · PASS.** C1 y C2 quedaron conciliados con el oráculo en U y U+V.
 - **F6 · PASS.** Las dos identidades completaron la comprobación del tablero
-  real. La verificación directa de los artefactos de U acreditó que V quedó
-  excluido del detalle y la exportación.
-- **F8 · PARTIAL documental.** Las decisiones para C1/M1 y C2/M2 se registraron
-  en B6 con `cb5c889`; falta incorporar los dos CSV de la sesión completa al
-  expediente de esta revisión.
+  real. Los artefactos de U acreditan que V quedó excluido del detalle y
+  de la exportación.
+- **F8 · PASS.** Las decisiones para C1/M1 y C2/M2 se registraron en B6 con
+  `cb5c889` y los dos CSV originales quedaron verificados en el expediente.
 
 Para revisión cruzada, contrastar las filas de B5 y B6 con los registros
 restringidos `F6-restricted-cb5c889`, `F6-full-F8-cb5c889` y las consultas
