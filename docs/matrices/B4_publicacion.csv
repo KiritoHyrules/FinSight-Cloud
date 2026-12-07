@@ -9,3 +9,5 @@ M2 V1 real ordinal,m2-savings-ordinal-v1,m2-savings-segmentation-v1,publicado,RU
 M1 real reenvio,m1-scoring-ordinal-cohort7-month11-v1,m1-ols-m1-liab-v1-3d53685af1f9-m1-fit-2,no-op,RUN-M1-REAL-EXPORD-20261207,resend idempotente,"IDEMPOTENT_NOOP; puntero y lock sin cambio; QID 01c8ea1d…"
 M2 V1 real reenvio,m2-savings-ordinal-v1,m2-savings-segmentation-v1,no-op,RUN-M2-REAL-EXPORD-20261207,resend idempotente,"IDEMPOTENT_NOOP; puntero y lock sin cambio; QID 01c8ea1d…"
 X0 M1 inicial v0.1,TEST-C1,demo-v1,publicado (historico),RUN-X0-M1-T1-20261206,publicacion inicial supersedida,"publication 8a5ba7fb-b837-4193-b4eb-a418e70e48ed; QID 01c8e71a…; evidencia en .private/o2/RESUMEN_QIDS.md"
+X0 M1 reset intermedio,TEST-C1,demo-v1,publicado (historico),RUN-X0-CONTROL-I3-20261207,reset/republicacion intermedia,"publication 5f5c1ba3…; QID 01c8e7f6…; docs/evidencias/O2_aceptacion_I2.md §8.2"
+X0 M1 consumido por I3,TEST-C1,demo-v1,publicado (historico),RUN-X0-CONTROL-I3-20261207,republicacion consumida,"publication 1be659d7…; QID 01c8e826…; evidence/X0_consumo_i3.md; docs/evidencias/O2_aceptacion_I2.md §8.2"
