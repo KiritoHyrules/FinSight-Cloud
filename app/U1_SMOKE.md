@@ -1,13 +1,13 @@
 # Smoke G0/U1 en Snowflake
 
-**Estado inicial I3:** acceso de lectura a GitHub verificado por fetch. Presupuesto de trial informado por I2. Ejecución cloud pendiente de autorización específica para I3, su espacio y la segunda identidad. Los valores de esta prueba son esperados de un control sintético.
+**Estado inicial I3:** acceso de lectura a GitHub verificado por fetch. I2 autorizó el smoke puntual en el espacio propio de I3 y ofreció su sesión como segundo visitante. La autenticación individual sigue pendiente; el intento de conexión no verificó el contexto de I3. Los valores de esta prueba son esperados de un control sintético.
 
 ## Preparación y ejecución
 
 1. I2 confirma saldo gratuito, vigencia hasta el 14/12, facturación inactiva, límite acordado y warehouse existente XSMALL con auto-suspend. I2 indica el espacio propio de I3, los roles, la lectura autorizada de la baseline y la zona de evidencia. Para G0 usar la conexión individual para ejecutar la inspección de contexto de sql/g0_context.sql. Tras la autorización de cómputo, validar los conteos de baseline con el objeto confirmado por I2 y ejecutar el ciclo CREATE/INSERT/SELECT/DROP de una tabla nueva de control en el espacio propio. I2 autoriza un objeto protegido de control para verificar aislamiento sin operar sobre recursos heredados.
 2. En Snowsight, crear una app nueva exclusivamente de warehouse runtime en el esquema autorizado para I3 y usar el warehouse aprobado. El rol propietario necesita los permisos mínimos de creación y uso del entorno. Usar app/u1_smoke.py como archivo de entrada. En la copia privada, completar AUTHORIZED_USER y RESTRICTED_USER con los nombres exactos de dos usuarios humanos distintos. Confirmar runtime, Streamlit con st.user y Snowpark en el gestor de paquetes. Guardar versiones efectivas.
 3. I2 o su delegado concede acceso a la app y a sus contenedores según el runtime, con los roles autorizados. Abrir el enlace de solo visualización en dos sesiones autenticadas independientes, una por persona. La identidad restringida debe poder abrir la app para que la prueba verifique el control interno. Registrar el contexto efectivo de cada sesión y el rol de ejecución de la consulta desde el historial autorizado.
-4. Probar en orden completo, restringido y completo nuevamente. Seleccionar Todos y Reservado, comprobar detalle, total y CSV. Con el filtro Compartido, ambos deben ver solo 7. Guardar el primer fallo y los reintentos. Si falta la identidad de visitante, hay errores o se filtran filas, detener la integración de datos reales.
+4. Probar en orden completo, restringido y completo nuevamente. Seleccionar Todos y Reservado, comprobar detalle, total y CSV. Con el filtro Compartido, ambos deben ver solo 7. Guardar el primer fallo y los reintentos. Confirmar que el warehouse queda suspendido al finalizar; coordinar con I2 si sigue activo. Si falta la identidad de visitante, hay errores o se filtran filas, detener la integración de datos reales.
 
 | Perfil | Todos | Reservado |
 | --- | --- | --- |
