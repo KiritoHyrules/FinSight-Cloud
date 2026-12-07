@@ -24,3 +24,5 @@ I3, rama feat/U1-cloud-smoke. Registrar SHA y PR del cambio, versión desplegada
 En el primer intento de apertura, ambas identidades llegaron al inicio de Streamlit y recibieron un error por falta de pyproject.toml. DESCRIBE STREAMLIT mostró que la app estaba asignada a un runtime de contenedor. La prueba de acceso a filas, totales y CSV requiere un nuevo intento con el runtime autorizado.
 
 El runtime warehouse usa la versión de Streamlit fijada en environment.yml. Si el control deniega acceso, distinguir el diagnóstico de identidad no entregada del de identidad entregada pero fuera de la lista. Reabrir la app y usar Reboot si la sesión conserva el entorno previo. El rol que concede USAGE solo habilita la apertura. El perfil de datos se determina por el nombre exacto del visitante devuelto por Streamlit.
+
+El primer intento con el entorno fijado informó que python==3.11 no se encontraba como paquete. Se retiró el pin de Python de environment.yml para usar la versión base del runtime warehouse. La restricción requires-python permanece en pyproject.toml.
