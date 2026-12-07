@@ -1,0 +1,86 @@
+-- Prueba 5 · punteros independientes y publicación de control.
+-- Publica X0 solo en alcance CONTROL (no consumo), verifica idempotencia de publicación,
+-- confirma que el puntero BI sigue en C2 y que el predictivo apunta al estado gobernado.
+
+SET X0_OPERATION_ID = (
+  SELECT operation_id FROM EXAMEN_G9.DEV_I2.V_O2_CONTROL_FIXTURE WHERE fixture_id = 'X0_M1'
+);
+SET X0_CONTINUITY_BEFORE = (
+  SELECT continuity_cut FROM EXAMEN_G9.DEV_I2.O2_CONTINUITY_POINTER
+  WHERE pointer_name = 'BI_CONTINUITY'
+);
+SET X0_PREDICTIVE_BEFORE = (
+  SELECT pointer_state FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+  WHERE pointer_name = 'PREDICTIVE'
+);
+
+CALL EXAMEN_G9.DEV_I2.O2_PUBLISH_CANDIDATE(
+  $X0_OPERATION_ID, 'CONTROL', CURRENT_TIMESTAMP()
+);
+
+CALL EXAMEN_G9.DEV_I2.O2_PUBLISH_CANDIDATE(
+  $X0_OPERATION_ID, 'CONTROL', CURRENT_TIMESTAMP()
+);
+
+SELECT
+  'TEST_5_POINTERS' AS TEST_ID,
+  $X0_CONTINUITY_BEFORE AS CONTINUITY_BEFORE,
+  (SELECT continuity_cut FROM EXAMEN_G9.DEV_I2.O2_CONTINUITY_POINTER
+     WHERE pointer_name = 'BI_CONTINUITY') AS CONTINUITY_AFTER,
+  $X0_PREDICTIVE_BEFORE AS PREDICTIVE_BEFORE,
+  (SELECT pointer_state FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE') AS PREDICTIVE_AFTER,
+  (SELECT publication_scope FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE') AS PREDICTIVE_SCOPE,
+  (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE') AS PREDICTIVE_OPERATION_ID,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+     WHERE operation_id = $X0_OPERATION_ID AND publication_scope = 'CONTROL') AS X0_CONTROL_ROWS,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_APPROVED
+     WHERE operation_id = $X0_OPERATION_ID) AS X0_CONSUMER_ROWS;
+
+SELECT
+  'TEST_5_CONTROL_VIEW' AS TEST_ID,
+  publication_id, publication_scope, supersedes_operation_id, operation_id,
+  model_task, model_version, entity_key, prediction_at, horizon, input_cut,
+  dataset_version, result_kind, result_num, result_label, score, status, use_status
+FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
+WHERE operation_id = $X0_OPERATION_ID;
+
+SELECT
+  'TEST_5_SEPARATE_POINTERS' AS TEST_ID,
+  'BI_CONTINUITY' AS POINTER_KIND,
+  pointer_name,
+  continuity_cut AS POINTER_VALUE,
+  lock_version,
+  updated_at
+FROM EXAMEN_G9.DEV_I2.O2_CONTINUITY_POINTER
+UNION ALL
+SELECT
+  'TEST_5_SEPARATE_POINTERS',
+  'PREDICTIVE',
+  pointer_name,
+  COALESCE(operation_id, pointer_state) AS POINTER_VALUE,
+  lock_version,
+  updated_at
+FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER;
+
+-- Contraste remoto del puntero descriptivo (solo lectura de PC4).
+SELECT
+  'TEST_5_PC4_SOURCE' AS TEST_ID,
+  CURRENT_CUT_ID,
+  CURRENT_ATTEMPT_ID,
+  LOCK_VERSION,
+  COUNT(*) AS N_ROWS
+FROM PC4_G9_R20261206T160021.ANALYTICS.V_PC4_PUBLICATION_STATUS
+WHERE CURRENT_CUT_ID IS NOT NULL
+GROUP BY CURRENT_CUT_ID, CURRENT_ATTEMPT_ID, LOCK_VERSION;
+
+SELECT
+  'TEST_5_AUDIT' AS TEST_ID,
+  outcome,
+  COUNT(*) AS N
+FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+WHERE operation_id = $X0_OPERATION_ID
+GROUP BY outcome
+ORDER BY outcome;

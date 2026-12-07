@@ -1,0 +1,49 @@
+-- Reinicio controlado SOLO de fixtures sintéticos X0/X0_M2 en EXAMEN_G9.DEV_I2.
+-- No toca PC4/PC3, no toca DEV_I1/DEV_I3/INTEGRACION ni datos reales.
+-- La auditoría de producción es append-only; este reset solo limpia control de pruebas.
+
+SET X0_OPERATION_ID = (
+  SELECT operation_id FROM EXAMEN_G9.DEV_I2.V_O2_CONTROL_FIXTURE WHERE fixture_id = 'X0_M1'
+);
+SET X0_M2_OPERATION_ID = (
+  SELECT operation_id FROM EXAMEN_G9.DEV_I2.V_O2_CONTROL_FIXTURE WHERE fixture_id = 'X0_M2'
+);
+
+DELETE FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+WHERE operation_id IN ($X0_OPERATION_ID, $X0_M2_OPERATION_ID);
+
+DELETE FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+WHERE operation_id IN ($X0_OPERATION_ID, $X0_M2_OPERATION_ID);
+
+DELETE FROM EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
+WHERE operation_id IN ($X0_OPERATION_ID, $X0_M2_OPERATION_ID);
+
+DELETE FROM EXAMEN_G9.DEV_I2.O2_OPERATION_REGISTRY
+WHERE operation_id IN ($X0_OPERATION_ID, $X0_M2_OPERATION_ID);
+
+UPDATE EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+SET pointer_state = 'GOVERNED_EMPTY',
+    publication_scope = NULL,
+    operation_id = NULL,
+    publication_id = NULL,
+    model_task = NULL,
+    model_version = NULL,
+    input_cut = NULL,
+    dataset_version = NULL,
+    publication_status = NULL,
+    use_status = NULL,
+    published_at = NULL,
+    updated_at = CURRENT_TIMESTAMP(),
+    lock_version = 0
+WHERE pointer_name = 'PREDICTIVE';
+
+SELECT
+  'RESET_X0' AS STEP,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
+     WHERE operation_id IN ($X0_OPERATION_ID, $X0_M2_OPERATION_ID)) AS CANDIDATE_ROWS,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+     WHERE operation_id IN ($X0_OPERATION_ID, $X0_M2_OPERATION_ID)) AS PUBLISHED_ROWS,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_REGISTRY
+     WHERE operation_id IN ($X0_OPERATION_ID, $X0_M2_OPERATION_ID)) AS REGISTRY_ROWS,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+     WHERE operation_id IN ($X0_OPERATION_ID, $X0_M2_OPERATION_ID)) AS AUDIT_ROWS;
