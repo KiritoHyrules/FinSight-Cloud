@@ -17,11 +17,13 @@ Cada archivo supone que el anterior terminó bien, y el orquestador lo impone.
 | `20_dataset.sql` | `M1_BUILD_DATASET` (TRUNCATE + INSERT), vistas `M1_EVALUATION`, `M1_FIT_INPUT`, `M1_QUALITY` | Sí; **se niega** si ya existe un freeze |
 | `30_gate.sql` | `M1_QUALITY_GATE`: lanza error ante cualquier incumplimiento | Sí |
 | `40_fit.sql` | `M1_FIT`: TRAIN + VALIDATION, vía `M1_FIT_INPUT`, que no ve TEST | Sí (agrega filas) |
-| `41_freeze.sql` | `M1_FREEZE_CONFIG`: una fila por dataset, ligada a artefacto, dataset y código | Sí (falla si ya hay freeze) |
+| `41_freeze.sql` | `M1_FREEZE_CONFIG`: el ejecutor elige un run con evidencia; guarda la grilla, configuración, criterio y coeficientes | Rechaza un segundo freeze |
 | `50_holdout.sql` | `M1_EVALUATE_HOLDOUT`: puntúa el artefacto congelado, sin reajustar | Una selección; auditorías aparte |
 
 Driver: `scripts/m1_remote.py --stage {bootstrap,register,upload,ingest,build,gate,fit,freeze,holdout,all}`.
-`all` llega hasta el freeze y **nunca** incluye el holdout.
+`all` termina después de VALIDATION y **nunca** incluye freeze ni holdout.
+La etapa `bootstrap` crea los objetos base y despliega las cinco definiciones
+de procedimientos antes de cualquier invocación.
 
 ## Garantías del diseño
 
@@ -33,13 +35,20 @@ Driver: `scripts/m1_remote.py --stage {bootstrap,register,upload,ingest,build,ga
   descartarlas después: las etiquetas de prueba no se leen.
 - **Puerta ejecutable.** `M1_QUALITY_GATE` distingue candidatos de pares elegibles: una
   etiqueta ausente es una exclusión cuantificada; un duplicado, un nulo de feature o un
-  conteo que no reconcilia con el manifiesto son fallos y detienen el flujo.
+  conteo que no reconcilia con el manifiesto son fallos y detienen el flujo. `M1_FIT`
+  exige un pase de la versión actual de la puerta, ligado al SHA del extracto y
+  a la huella efectiva de TRAIN/VALIDATION. El control de TEST compara huella y
+  conteos de integridad; no calcula métricas predictivas.
 - **Evidencia preservada.** `M1_FREEZE`, `M1_RUNS`, `M1_METRICS`, `M1_ARTIFACTS` y
   `M1_HOLDOUT_EVALS` se crean con `IF NOT EXISTS` y solo reciben `INSERT`. Una segunda
   corrida agrega filas; no reemplaza la configuración congelada.
-- **Una sola selección.** La clave primaria de `M1_HOLDOUT_EVALS` `(config_hash, purpose,
-  audit_id)` impide una segunda pasada de selección. Las auditorías exigen identificador y
-  reutilizan el artefacto sin modificarlo.
+- **Una sola evaluación final.** Solo el ejecutor I1 asignado puede abrir TEST.
+  Una transacción actualiza la fila de bloqueo y registra la reserva antes de
+  puntuar. No depende de la clave primaria declarativa. Si falla después de
+  reservar, no reintentar: conservar la reserva y reconciliar la evidencia.
+  Las reproducciones exigen una evaluación final con informe y QID, un ID de
+  auditoría nuevo y el mismo artefacto y grilla congelados. No cambian la
+  decisión tomada en VALIDATION.
 - **Sin fechas inventadas.** `M1_PHASES` guarda cohortes y meses, no calendario.
 
 ## Secuencia (cuando esté autorizado)
@@ -48,10 +57,16 @@ Driver: `scripts/m1_remote.py --stage {bootstrap,register,upload,ingest,build,ga
 python scripts/m1_remote.py --stage all \
     --dataset-version m1-liab-v1 --file <ruta>/m1_liabilities_savings.csv.gz \
     --sha256 81070218dbae0d14185456e6511b6e19f72748eba706de0885fb67f73c5756d1 \
-    --authorization "<referencia I2>" --protocol-variant ORDINAL_B --freeze-by ADOLFO_CANALES
+    --authorization "<referencia I2>" --protocol-variant ORDINAL_B
+
+python scripts/m1_remote.py --stage freeze ... --freeze-config <config_hash> \
+    --freeze-run-id <fit_run_id> --freeze-artifact-version <model_version> \
+    --freeze-by <assigned_executor>
 
 python scripts/m1_remote.py --stage holdout ... --holdout-freeze <config_hash>
 ```
 
-El `config_hash` lo imprime el stage `fit`. Se congela con una decisión humana y solo
-entonces se llama al holdout. Congelar después de mirar TEST anularía la prueba.
+Para M1 existente, recuperar el `config_hash`, el run y el artefacto de la evidencia;
+**no repetir `all`, la ingesta ni el ajuste**. Verificar costo cero, ausencia de uso
+previo de TEST y autorización antes de freeze y holdout. El resultado final es
+diagnóstico y no revoca la preferencia por persistencia en VALIDATION.

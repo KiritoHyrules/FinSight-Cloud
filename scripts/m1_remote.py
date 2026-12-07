@@ -17,8 +17,7 @@ Usage:
   python scripts/m1_remote.py --stage all --dataset-version m1-liab-v1 \\
       --file <path>/m1_liabilities_savings.csv.gz \\
       --sha256 81070218dbae0d14185456e6511b6e19f72748eba706de0885fb67f73c5756d1 \\
-      --authorization "<I2 reference>" --protocol-variant ORDINAL_B \\
-      --freeze-by ADOLFO_CANALES
+      --authorization "<I2 reference>" --protocol-variant ORDINAL_B
 """
 
 from __future__ import annotations
@@ -38,6 +37,8 @@ SQL = ROOT / "sql" / "m1"
 
 STAGES = ("bootstrap", "register", "upload", "ingest", "build", "gate",
           "fit", "freeze", "holdout")
+BOOTSTRAP_FILES = ("00_bootstrap.sql", "20_dataset.sql", "30_gate.sql",
+                   "40_fit.sql", "41_freeze.sql", "50_holdout.sql")
 
 MIN_AUTHORIZATION = 8
 
@@ -144,7 +145,7 @@ def put_uri(path: Path) -> str:
 def call_json(blocks: list) -> dict:
     for row in iter_rows(blocks):
         for key in ("M1_FIT", "M1_QUALITY_GATE", "M1_FIT$1",
-                    "M1_QUALITY_GATE$1", "M1_FREEZE_CONFIG$1",
+                    "M1_QUALITY_GATE$1", "M1_FREEZE_CONFIG", "M1_FREEZE_CONFIG$1",
                     "M1_EVALUATE_HOLDOUT$1", "M1_EVALUATE_HOLDOUT",
                     "M1_BUILD_DATASET"):
             if key in row:
@@ -185,7 +186,7 @@ def sql_literal(value) -> str:
     """Quote a value for the small, fully-qualified evidence inserts."""
     if value is None:
         return "NULL"
-    return "'" + str(value).replace("'", "''") + "'"
+    return "'" + str(value).replace("\\", "\\\\").replace("'", "''") + "'"
 
 
 def call_tagged(connection: str, tag: str, statement: str):
@@ -209,7 +210,7 @@ def call_tagged(connection: str, tag: str, statement: str):
     return result, query_id_row["CALL_QUERY_ID"]
 
 
-def record_call(connection: str, dataset_version: str, stage: str, tag: str,
+def record_call(connection: str, stage: str, tag: str,
                 run_id: str, query_id: str, session_id=None) -> None:
     snow_sql(
         connection,
@@ -240,9 +241,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--protocol-variant", default="ORDINAL_B",
                         choices=("ORDINAL_A", "ORDINAL_B"))
     parser.add_argument("--connection", default="finsight_i1_rsa")
-    parser.add_argument("--stage", default="all", choices=STAGES + ("all",))
+    parser.add_argument("--stage", default="all", choices=STAGES + ("all",),
+                        help="all stops after VALIDATION; freeze and holdout are separate")
     parser.add_argument("--freeze-by", default=None,
-                        help="responsible identity; required by the freeze stage")
+                         help="responsible identity; required by the freeze stage")
+    parser.add_argument("--freeze-config", help="exact configuration SHA-256 to freeze")
+    parser.add_argument("--freeze-run-id", help="run ID of the previously fitted artifact")
+    parser.add_argument("--freeze-artifact-version", help="model version of the selected artifact")
     parser.add_argument("--holdout-freeze", default=None,
                         help="config hash to open the reserved partition with")
     parser.add_argument("--audit-id", default=None,
@@ -254,6 +259,13 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
 
+    if args.stage != "freeze" and any(value is not None for value in
+                                      (args.freeze_by, args.freeze_config, args.freeze_run_id,
+                                       args.freeze_artifact_version)):
+        raise SystemExit("Refusing: freeze options are valid only with --stage freeze.")
+    if args.audit_id is not None and (args.stage != "holdout" or not args.audit_id.strip()):
+        raise SystemExit("Refusing: --audit-id needs a non-empty identifier and --stage holdout.")
+
     if len(args.authorization.strip()) < MIN_AUTHORIZATION:
         raise SystemExit("Refusing: a real I2 authorization reference is required.")
     if not args.file.is_file():
@@ -263,17 +275,20 @@ def main(argv=None) -> int:
     if actual != args.sha256:
         raise SystemExit(f"Refusing: hash mismatch. expected {args.sha256}, got {actual}")
 
-    # "all" is everything up to the freeze. The reserved evaluation is never part of it:
-    # it is a separate operation that needs an explicit frozen hash.
+    # Neither validation outcome authorizes a freeze or a reserved evaluation.
     if args.stage == "all":
         wanted = {"bootstrap", "register", "upload", "ingest", "build", "gate",
-                  "fit", "freeze"}
-        if not (args.freeze_by or "").strip():
-            raise SystemExit("Refusing: the freeze stage needs --freeze-by.")
+                  "fit"}
     else:
         wanted = {args.stage}
-    if args.stage == "freeze" and not (args.freeze_by or "").strip():
-        raise SystemExit("Refusing: the freeze stage needs --freeze-by.")
+    if args.stage == "freeze":
+        if not all((value or "").strip() for value in
+                   (args.freeze_by, args.freeze_config, args.freeze_run_id,
+                    args.freeze_artifact_version)):
+            raise SystemExit("Refusing: freeze needs --freeze-by, --freeze-config, "
+                             "--freeze-run-id and --freeze-artifact-version.")
+        if not re.fullmatch(r"[a-f0-9]{64}", args.freeze_config):
+            raise SystemExit("Refusing: --freeze-config must be a lowercase SHA-256.")
     if args.stage == "holdout" and not args.holdout_freeze:
         raise SystemExit("Refusing: the holdout stage needs --holdout-freeze.")
     log: list[dict] = []
@@ -287,9 +302,10 @@ def main(argv=None) -> int:
 
     try:
         if "bootstrap" in wanted:
-            record("bootstrap", "ddl", file=str(SQL / "00_bootstrap.sql"))
-            if not args.dry_run:
-                snow_sql(args.connection, file=SQL / "00_bootstrap.sql")
+            for name in BOOTSTRAP_FILES:
+                record("bootstrap", "ddl", file=str(SQL / name))
+                if not args.dry_run:
+                    snow_sql(args.connection, file=SQL / name)
 
         if "register" in wanted:
             record("register", "manifest+phases", file=str(SQL / "01_manifest.sql"))
@@ -302,7 +318,7 @@ def main(argv=None) -> int:
             if not args.dry_run:
                 snow_sql(
                     args.connection,
-                    f"PUT {uri} @EXAMEN_G9.DEV_I1.M1_STG_SAVINGS_STAGE "
+                    f"PUT {sql_literal(uri)} @EXAMEN_G9.DEV_I1.M1_STG_SAVINGS_STAGE "
                     "AUTO_COMPRESS=FALSE OVERWRITE=FALSE",
                 )
                 stdout, _ = snow_sql(args.connection,
@@ -358,8 +374,8 @@ def main(argv=None) -> int:
                 snow_sql(args.connection, file=SQL / "30_gate.sql")
                 _, blocks = snow_sql(
                     args.connection,
-                    "CALL EXAMEN_G9.DEV_I1.M1_QUALITY_GATE('{}', '{}', {})".format(
-                        args.dataset_version, args.protocol_variant, stage_bytes),
+                    "CALL EXAMEN_G9.DEV_I1.M1_QUALITY_GATE({}, {}, {})".format(
+                        sql_literal(args.dataset_version), sql_literal(args.protocol_variant), stage_bytes),
                 )
                 report = call_json(blocks)
                 record("gate", "passed", failures=report.get("failures", []))
@@ -373,12 +389,12 @@ def main(argv=None) -> int:
             else:
                 record("fit", "ddl", file=str(SQL / "40_fit.sql"))
                 snow_sql(args.connection, file=SQL / "40_fit.sql")
-                statement = "CALL EXAMEN_G9.DEV_I1.M1_FIT('{}', '{}', 'SAVINGS_LAG0')".format(
-                    args.dataset_version, args.protocol_variant)
+                statement = "CALL EXAMEN_G9.DEV_I1.M1_FIT({}, {}, 'SAVINGS_LAG0')".format(
+                    sql_literal(args.dataset_version), sql_literal(args.protocol_variant))
                 result, query_id = call_tagged(
                     args.connection, "FINSIGHT_I1_M1_FIT_RUN", statement)
                 config_hash = result["config_hash"]
-                record_call(args.connection, args.dataset_version, "fit",
+                record_call(args.connection, "fit",
                             "FINSIGHT_I1_M1_FIT_RUN", result["run_id"], query_id)
                 acceptance = result.get("validation", {}).get("acceptance")
                 record("fit", "fitted", config_hash=config_hash,
@@ -391,30 +407,27 @@ def main(argv=None) -> int:
                        n_validation=result.get("n_validation"),
                        acceptance=acceptance,
                        validation=result.get("validation"))
-                # The criterion was declared before the run. Missing it is an outcome,
-                # not an invitation to look at the reserved partition: opening TEST for
-                # a candidate already rejected on VALIDATION would burn the one shot.
-                if acceptance and acceptance != "EXPERIMENTAL_ADOPTED":
-                    wanted -= {"freeze", "holdout"}
-                    record("fit", "holdout_withheld",
-                           reason="acceptance is " + str(acceptance)
-                           + "; the reserved partition stays sealed")
 
         if "freeze" in wanted:
+            selection = {
+                "config_hash": args.freeze_config,
+                "run_id": args.freeze_run_id,
+                "model_version": args.freeze_artifact_version,
+                "dataset_hash": actual,
+                "protocol_variant": args.protocol_variant,
+            }
             if args.dry_run:
-                record("freeze", "frozen", dry_run=True)
+                record("freeze", "planned", dry_run=True, **selection)
             else:
-                if not config_hash:
-                    raise StepFailed("The freeze stage needs the config hash produced by fit.")
                 snow_sql(args.connection, file=SQL / "41_freeze.sql")
-                _, blocks = snow_sql(
-                    args.connection,
-                    "CALL EXAMEN_G9.DEV_I1.M1_FREEZE_CONFIG('{}', '{}', '{}', '{}')".format(
-                        args.dataset_version, config_hash,
-                        args.freeze_by.replace("'", "''"),
-                        "Frozen before opening the reserved partition.".replace("'", "''")),
-                )
-                record("freeze", "frozen", **call_json(blocks))
+                values = (args.dataset_version, json.dumps(selection, sort_keys=True),
+                          args.freeze_by, "Frozen before the reserved evaluation.")
+                statement = "CALL EXAMEN_G9.DEV_I1.M1_FREEZE_CONFIG({})".format(
+                    ", ".join(map(sql_literal, values)))
+                result, query_id = call_tagged(args.connection, "FINSIGHT_I1_M1_FREEZE", statement)
+                record_call(args.connection, "freeze",
+                            "FINSIGHT_I1_M1_FREEZE", args.freeze_run_id, query_id)
+                record("freeze", "frozen", query_id=query_id, **result)
 
         if "holdout" in wanted:
             if args.dry_run:
@@ -428,12 +441,12 @@ def main(argv=None) -> int:
                         "The supplied freeze hash does not match the artifact just fitted.")
                 snow_sql(args.connection, file=SQL / "50_holdout.sql")
                 tag = "FINSIGHT_I1_M1_HOLDOUT_" + ("AUDIT" if args.audit_id else "SELECTION")
-                statement = "CALL EXAMEN_G9.DEV_I1.M1_EVALUATE_HOLDOUT('{}', '{}', {})".format(
-                    args.dataset_version, freeze_hash,
+                statement = "CALL EXAMEN_G9.DEV_I1.M1_EVALUATE_HOLDOUT({}, {}, {})".format(
+                    sql_literal(args.dataset_version), sql_literal(freeze_hash),
                     "NULL" if not args.audit_id
                     else sql_literal(args.audit_id))
                 result, query_id = call_tagged(args.connection, tag, statement)
-                record_call(args.connection, args.dataset_version, "holdout", tag,
+                record_call(args.connection, "holdout", tag,
                             result["run_id"], query_id)
                 record("holdout", "scored", query_id=query_id, **result)
 

@@ -87,6 +87,30 @@ CREATE OR REPLACE VIEW EXAMEN_G9.DEV_I1.M1_FIT_INPUT AS
 SELECT * FROM EXAMEN_G9.DEV_I1.M1_EVALUATION
 WHERE PHASE IN ('TRAIN', 'VALIDATION');
 
+-- Effective fit-input drift check, independent of the compressed extract SHA-256.
+-- The fit procedure never fingerprints TEST values.
+CREATE OR REPLACE VIEW EXAMEN_G9.DEV_I1.M1_FIT_INPUT_IDENTITY AS
+SELECT PROTOCOL_VARIANT,
+       TO_VARCHAR(COUNT(*)) || ':' ||
+         TO_VARCHAR(HASH_AGG(ID, PERIOD, PHASE, PREDICTION_MONTH, TARGET_MONTH, X, Y, SEGMENT))
+         AS INPUT_HASH
+FROM EXAMEN_G9.DEV_I1.M1_FIT_INPUT
+GROUP BY PROTOCOL_VARIANT;
+
+-- All declared TEST candidates, including missing labels, for coverage and drift.
+CREATE OR REPLACE VIEW EXAMEN_G9.DEV_I1.M1_TEST_INPUT_IDENTITY AS
+SELECT ph.PROTOCOL_VARIANT,
+       TO_VARCHAR(COUNT(*)) || ':' ||
+         TO_VARCHAR(HASH_AGG(f.ID, f.PERIOD, f.PREDICTION_MONTH, f.SAVINGS_LAG0,
+                            l.TARGET_SAVINGS, f.SEGMENT)) AS INPUT_HASH
+FROM EXAMEN_G9.DEV_I1.M1_FEATURES f
+JOIN EXAMEN_G9.DEV_I1.M1_PHASES ph
+  ON ph.PERIOD = TO_NUMBER(SPLIT_PART(f.PERIOD, '_', 2))
+  AND f.PREDICTION_MONTH BETWEEN ph.MONTH_FROM AND ph.MONTH_TO AND ph.PHASE = 'TEST'
+LEFT JOIN EXAMEN_G9.DEV_I1.M1_LABELS l
+  ON l.PERIOD = f.PERIOD AND l.ID = f.ID AND l.TARGET_MONTH = f.PREDICTION_MONTH + 1
+GROUP BY ph.PROTOCOL_VARIANT;
+
 -- Raw quality facts per variant and phase. Candidates are every training-time pair
 -- the phase declares; eligible are the ones that survive the availability gates. A
 -- missing label therefore lowers coverage, it does not imply corruption.

@@ -30,7 +30,7 @@ AS
 $$
 import json
 
-GATE_VERSION = 'm1-gate-1'
+GATE_VERSION = 'm1-gate-2'
 
 
 def one(session, sql, params=None):
@@ -53,6 +53,13 @@ def run(session, dataset_version, protocol_variant, stage_bytes):
     manifest_json = manifest['MANIFEST']
     if isinstance(manifest_json, str):
         manifest_json = json.loads(manifest_json)
+    identity_sql = (
+        'SELECT INPUT_HASH FROM EXAMEN_G9.DEV_I1.M1_FIT_INPUT_IDENTITY '
+        'WHERE PROTOCOL_VARIANT = ?'
+    )
+    initial_identity = one(session, identity_sql, [protocol_variant]).get('INPUT_HASH')
+    test_identity_sql = identity_sql.replace('M1_FIT_INPUT_IDENTITY', 'M1_TEST_INPUT_IDENTITY')
+    initial_test_identity = one(session, test_identity_sql, [protocol_variant]).get('INPUT_HASH')
 
     def check(name, observed, expected, ok=None, note=None):
         passed = (observed == expected) if ok is None else bool(ok)
@@ -179,8 +186,8 @@ def run(session, dataset_version, protocol_variant, stage_bytes):
         """,
         params=[protocol_variant],
     ).collect()
-    if not quality:
-        raise ValueError('No quality rows for variant ' + str(protocol_variant))
+    check('phase_set', sorted(row.as_dict()['PHASE'] for row in quality),
+          ['TEST', 'TRAIN', 'VALIDATION'])
     expected = (manifest_json['protocol_a'] if protocol_variant == 'ORDINAL_A'
                 else manifest_json['protocol_b'])
     report['quality'] = [row.as_dict() for row in quality]
@@ -195,9 +202,25 @@ def run(session, dataset_version, protocol_variant, stage_bytes):
         check('non_finite_features_' + phase, int(record['NON_FINITE_FEATURES'] or 0), 0)
         check('non_finite_labels_' + phase, int(record['NON_FINITE_LABELS'] or 0), 0)
 
+    final_identity = one(session, identity_sql, [protocol_variant]).get('INPUT_HASH')
+    check('fit_input_unchanged', final_identity, initial_identity,
+          ok=bool(initial_identity) and final_identity == initial_identity)
+    final_test_identity = one(session, test_identity_sql, [protocol_variant]).get('INPUT_HASH')
+    check('test_input_unchanged', final_test_identity, initial_test_identity,
+          ok=bool(initial_test_identity) and final_test_identity == initial_test_identity)
     report['failures'] = failures
     if failures:
         raise ValueError('QUALITY GATE FAILED: ' + ', '.join(failures)
                          + ' | report=' + json.dumps(report, default=str))
+    session.sql(
+        """
+        INSERT INTO EXAMEN_G9.DEV_I1.M1_GATE_PASSES
+          (DATASET_VERSION, DATASET_HASH, PROTOCOL_VARIANT, INPUT_HASH, TEST_INPUT_HASH, GATE_VERSION)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        params=[dataset_version, manifest['SHA256'], protocol_variant,
+                initial_identity, initial_test_identity, GATE_VERSION],
+    ).collect()
+    report['input_hash'] = initial_identity
     return json.dumps(report, default=str)
 $$;

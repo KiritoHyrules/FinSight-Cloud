@@ -28,7 +28,8 @@ $$
 import hashlib
 import json
 
-PROCEDURE_VERSION = 'm1-fit-2'
+PROCEDURE_VERSION = 'm1-fit-3'
+REQUIRED_GATE_VERSION = 'm1-gate-2'
 PRIMARY_METRIC = 'MAE'
 ACCEPTANCE = {
     'phase': 'VALIDATION',
@@ -41,7 +42,7 @@ ACCEPTANCE = {
 
 
 def run(session, dataset_version, protocol_variant, feature_column):
-    if not feature_column:
+    if feature_column != 'SAVINGS_LAG0':
         raise ValueError('A single approved feature column is required.')
     if protocol_variant not in ('ORDINAL_A', 'ORDINAL_B'):
         raise ValueError('Unknown protocol variant: ' + str(protocol_variant))
@@ -50,9 +51,30 @@ def run(session, dataset_version, protocol_variant, feature_column):
         'SELECT SHA256 FROM EXAMEN_G9.DEV_I1.M1_MANIFEST WHERE DATASET_VERSION = ?',
         params=[dataset_version],
     ).collect()
-    if not manifest:
-        raise ValueError('No manifest for dataset_version ' + str(dataset_version))
+    if len(manifest) != 1:
+        raise ValueError('Expected one manifest for dataset_version ' + str(dataset_version))
     dataset_hash = manifest[0].as_dict()['SHA256']
+
+    identity_sql = (
+        'SELECT INPUT_HASH FROM EXAMEN_G9.DEV_I1.M1_FIT_INPUT_IDENTITY '
+        'WHERE PROTOCOL_VARIANT = ?'
+    )
+    identities = session.sql(identity_sql, params=[protocol_variant]).collect()
+    if len(identities) != 1:
+        raise ValueError('The quality gate has no current fit input to verify.')
+    input_hash = identities[0].as_dict()['INPUT_HASH']
+    gate = session.sql(
+        """
+        SELECT 1 FROM EXAMEN_G9.DEV_I1.M1_GATE_PASSES
+        WHERE DATASET_VERSION = ? AND DATASET_HASH = ? AND PROTOCOL_VARIANT = ?
+          AND INPUT_HASH = ? AND GATE_VERSION = ?
+        LIMIT 1
+        """,
+        params=[dataset_version, dataset_hash, protocol_variant, input_hash,
+                REQUIRED_GATE_VERSION],
+    ).collect()
+    if not gate:
+        raise ValueError('Fit requires a successful quality gate for the current dataset and input.')
 
     phases = {
         row.as_dict()['PHASE']: row.as_dict()['PERIODS']
@@ -73,6 +95,7 @@ def run(session, dataset_version, protocol_variant, feature_column):
         'protocol_variant': protocol_variant,
         'dataset_version': dataset_version,
         'dataset_hash': dataset_hash,
+        'fit_input_hash': input_hash,
         'feature_columns': [feature_column],
         'primary_metric': PRIMARY_METRIC,
         'estimator': 'univariate_ols_with_persistence_baseline',
@@ -137,6 +160,9 @@ def run(session, dataset_version, protocol_variant, feature_column):
             per_segment.append(record)
     if overall is None or int(overall['N'] or 0) == 0:
         raise ValueError('No eligible VALIDATION rows; the comparison cannot be made.')
+    after = session.sql(identity_sql, params=[protocol_variant]).collect()
+    if len(after) != 1 or after[0].as_dict()['INPUT_HASH'] != input_hash:
+        raise ValueError('Fit input changed after the quality gate; refusing to record a run.')
 
     acceptance = (
         ACCEPTANCE['if_met']
@@ -199,6 +225,7 @@ def run(session, dataset_version, protocol_variant, feature_column):
         'slope': slope,
         'intercept': intercept,
         'config_hash': digest,
+        'config': config,
         'protocol': 'ORDINAL_EXPERIMENTAL',
         'protocol_variant': protocol_variant,
         'use_status': 'EXPERIMENTAL',

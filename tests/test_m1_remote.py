@@ -57,7 +57,7 @@ class OrchestrationTests(unittest.TestCase):
         self.assertEqual(m1_remote.parse_list_bytes(stdout), 78768780)
 
     def test_stage_order_puts_the_upload_before_the_build(self):
-        code, out = run_main(self.base("--stage", "all", "--freeze-by", "ADOLFO_CANALES",
+        code, out = run_main(self.base("--stage", "all",
                                        "--dry-run"))
         self.assertEqual(code, 0)
         report = json.loads(out)
@@ -67,11 +67,11 @@ class OrchestrationTests(unittest.TestCase):
         self.assertLess(order.index("COPY INTO"), order.index("M1_BUILD_DATASET"))
         self.assertLess(order.index("M1_BUILD_DATASET"), order.index("M1_QUALITY_GATE"))
         self.assertLess(order.index("M1_QUALITY_GATE"), order.index("fitted"))
-        self.assertLess(order.index("fitted"), order.index("frozen"))
+        self.assertNotIn("frozen", order)
         self.assertNotIn("scored", order)
 
     def test_reserved_evaluation_is_never_part_of_all(self):
-        code, out = run_main(self.base("--stage", "all", "--freeze-by", "ADOLFO_CANALES",
+        code, out = run_main(self.base("--stage", "all",
                                        "--dry-run"))
         self.assertEqual(code, 0)
         self.assertNotIn("holdout", json.loads(out)["stages"])
@@ -91,6 +91,69 @@ class OrchestrationTests(unittest.TestCase):
         code, _ = run_main(["--dataset-version", "v", "--file", str(self.path),
                             "--sha256", "deadbeef", "--authorization", "I2-REF-TEST"])
         self.assertEqual(code, 1)
+
+    def test_bootstrap_installs_all_procedures_before_any_call(self):
+        from unittest.mock import patch
+
+        with patch.object(m1_remote, "snow_sql", return_value=("", [])) as snow:
+            code, out = run_main(self.base("--stage", "bootstrap"))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(
+            [call.kwargs["file"].name for call in snow.call_args_list],
+            ["00_bootstrap.sql", "20_dataset.sql", "30_gate.sql", "40_fit.sql",
+             "41_freeze.sql", "50_holdout.sql"],
+        )
+        self.assertTrue(all(len(call.args) == 1 for call in snow.call_args_list))
+
+    def test_freeze_requires_an_explicit_artifact_identity(self):
+        from unittest.mock import patch
+
+        with patch.object(m1_remote, "snow_sql") as snow:
+            code, _ = run_main(self.base("--stage", "freeze", "--freeze-by", "REVIEWER"))
+        self.assertEqual(code, 1)
+        snow.assert_not_called()
+
+    def test_all_refuses_a_standalone_freeze_run_id(self):
+        from unittest.mock import patch
+
+        with patch.object(m1_remote, "snow_sql") as snow:
+            code, _ = run_main(self.base("--stage", "all", "--freeze-run-id", "run"))
+        self.assertNotEqual(code, 0)
+        snow.assert_not_called()
+
+    def test_blank_audit_id_cannot_open_selection(self):
+        from unittest.mock import patch
+
+        for audit_id in ("", " \t"):
+            with self.subTest(audit_id=audit_id), patch.object(
+                m1_remote, "snow_sql"
+            ) as snow, patch.object(m1_remote, "call_tagged") as call:
+                call.return_value = ({"run_id": "unexpected"}, "qid")
+                code, _ = run_main(self.base(
+                    "--stage", "holdout", "--holdout-freeze", "a" * 64,
+                    "--audit-id", audit_id,
+                ))
+                self.assertNotEqual(code, 0)
+                snow.assert_not_called()
+                call.assert_not_called()
+
+    def test_standalone_freeze_sends_exact_config_run_and_artifact(self):
+        from unittest.mock import patch
+
+        frozen = {"frozen": True}
+        blocks = [[{"M1_FREEZE_CONFIG": json.dumps(frozen)}], [{"CALL_QUERY_ID": "qid"}]]
+        with patch.object(m1_remote, "snow_sql", return_value=("", blocks)) as snow:
+            code, out = run_main(self.base(
+                "--stage", "freeze", "--freeze-by", "REVIEWER",
+                "--freeze-config", "a" * 64,
+                "--freeze-run-id", "480791d8-ebfa-4096-b439-1822fc9a85d6",
+                "--freeze-artifact-version", "m1-ols-v1",
+            ))
+        self.assertEqual(code, 0, out)
+        statement = snow.call_args_list[1].args[1]
+        for value in ("a" * 64, "480791d8-ebfa-4096-b439-1822fc9a85d6", "m1-ols-v1", self.digest):
+            self.assertIn(value, statement)
+        self.assertEqual(json.loads(out)["log"][-1]["action"], "frozen")
 
     # --- holdout discipline -------------------------------------------------
 
@@ -128,7 +191,7 @@ class OrchestrationTests(unittest.TestCase):
         original = (m1_remote.snow_sql, m1_remote.call_tagged)
         m1_remote.snow_sql, m1_remote.call_tagged = fake_snow, fake_call
         try:
-            code, out = run_main(self.base("--stage", "all", "--freeze-by", "REVIEWER"))
+            code, out = run_main(self.base("--stage", "all"))
         finally:
             m1_remote.snow_sql, m1_remote.call_tagged = original
         self.assertEqual(code, 0, out)
@@ -137,20 +200,16 @@ class OrchestrationTests(unittest.TestCase):
 
     def test_missing_the_criterion_keeps_the_reserved_partition_sealed(self):
         actions, report = self._run_all("EXPERIMENTAL_BASELINE_PREFERRED")
-        self.assertIn("holdout_withheld", actions)
         self.assertNotIn("frozen", actions)
         self.assertNotIn("scored", actions)
         self.assertNotIn("holdout", report["stages"])
 
-    def test_passing_the_criterion_reaches_the_freeze(self):
+    def test_passing_the_criterion_stops_after_validation(self):
         actions, report = self._run_all("EXPERIMENTAL_ADOPTED")
-        self.assertNotIn("holdout_withheld", actions)
-        self.assertIn("frozen", actions)
-        # "all" stops at the freeze by design: opening the reserved partition is its
-        # own command with an explicit frozen hash.
+        self.assertNotIn("frozen", actions)
         self.assertNotIn("scored", actions)
         self.assertEqual(report["stages"], ["bootstrap", "register", "upload", "ingest",
-                                           "build", "gate", "fit", "freeze"])
+                                           "build", "gate", "fit"])
 
     def test_a_multiline_statement_is_folded_onto_one_line(self):
         seen = {}
