@@ -1,1 +1,6 @@
 entregable,version,corte,cambio_examen,criterio,resultado,evidencia_autorizada
+Inventario y puntero de cortes PC4,PC4 subsanada R20261206T160021,C0/C1/C2 (vigente C2),Solo lectura; sin promoción,Secuencia y publicación de cortes; puntero vigente,Verificado,sql/continuidad/01_inventario_cortes.sql; baseline/README.md; evidencia privada
+Referencia PC3 (B_C3),PC3 versión exacta pendiente,B_C3,Sin promoción,Contraste B_C3->C0 vía C0_MANIFEST y conteos,PARTIAL (PC3 no visible para R_DEV_I2),baseline/README.md; evidencia privada
+Oráculo KPI corte C2,V_PC4_KPI_CORTE,C2,Cálculo SQL independiente K01-K06,Conciliación con tolerancia flotante y control de grano,Verificado,sql/continuidad/02_oraculo_kpi_c2.sql; QID en registro privado
+Regresión PIT V1->V2,V_PC4_PIT_EXAMEN vs V_PC4_PIT_EXAMEN_V2,C1 predictores / C2 etiqueta,Reemplazo de vista histórica por V2,V1 3591 filas/495 clientes; V2 495 filas; 20 targets distintos; V1 sobrecuenta,Verificado,sql/continuidad/03_regresion_pit_v1_v2.sql; baseline/README.md
+Puente explicativo C0->C1->C2,V_PC4_PUENTE_EXPLICATIVO,C0-C2,Sin promoción,Deltas de ingesta y revisión histórica,Verificado,sql/continuidad/04_puente_explicativo.sql; evidencia privada
