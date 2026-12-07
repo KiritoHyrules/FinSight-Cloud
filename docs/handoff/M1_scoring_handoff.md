@@ -73,21 +73,15 @@ Es decir: la salida ordinal **no es directamente compatible con v0.1**. No se pu
 
 ## Proyección mínima para scoring (a coordinar con I2)
 
-Para que I2 pueda ejecutar scoring sin acceso amplio, la exposición se limita a dos objetos de solo lectura. Ninguno incluye etiquetas ni abre `period_9`.
+**No se otorga `SELECT` directo sobre `M1_FEATURES`.** Un `WHERE` escrito por el consumidor no es una frontera de autorización: la restricción tiene que vivir en el objeto que el consumidor puede leer. La interfaz está en `sql/m1/60_scoring_interface.sql`, en dos vistas `SECURE`, y **se despliega recién cuando I2 confirme la autorización y nombre el rol consumidor**.
 
-**Features.** `M1_FEATURES` ya tiene exactamente las columnas necesarias —`ID`, `PERIOD`, `PREDICTION_MONTH`, `SEGMENT`, `SAVINGS_LAG0`— y no contiene etiquetas: esas viven en `M1_LABELS`, que queda fuera de la exposición. La proyección mínima es `SELECT` sobre `M1_FEATURES` restringido por `PERIOD` y `PREDICTION_MONTH`, sin acceso a `M1_LABELS`, `M1_EVAL_*` ni a las tablas de evidencia.
+**Features.** `V_M1_SCORING_INPUT` expone `ENTITY_KEY`, `COHORT_ID`, `RELATIVE_MONTH`, `SAVINGS_INDEX`, `SEGMENT` y `DATASET_VERSION`, al grano entidad × cohorte × mes. Las cohortes autorizadas están en una lista blanca —1 a 5 con meses 1–11 y cohorte 7 con mes 11—, así que `period_9` es inalcanzable por construcción, no por filtro del consumidor. La vista además falla cerrada si el manifiesto de `m1-liab-v1` no coincide con su hash: cero filas, no datos de otra versión. `SEGMENT` se incluye porque es una función determinista de `SAVINGS_INDEX` disponible al instante de predicción; dejarlo afuera obligaría al consumidor a reimplementar la regla con otra forma.
 
-**Coeficientes.** Hoy se leen del JSON de `M1_ARTIFACTS`, que además contiene la configuración completa. Para no exponer eso, propongo una vista de solo lectura en `DEV_I1`:
-
-```
-V_M1_FROZEN_COEFFICIENTS (CONFIG_HASH, MODEL_VERSION, CODE_VERSION, DATASET_HASH, SLOPE, INTERCEPT)
-```
-
-construida sobre `M1_ARTIFACTS` por `CONFIG_HASH`, sin `ARTIFACT` ni notas. La despliega I1 como propietario del esquema; **I2 autoriza el `SELECT`** para el rol que ejecute el scoring, y no se otorga nada más.
+**Coeficientes.** `V_M1_FROZEN_COEFFICIENTS` expone `CONFIG_HASH`, `MODEL_VERSION`, `CODE_VERSION`, `DATASET_HASH`, `PROTOCOL_VARIANT`, `SLOPE` e `INTERCEPT`. No selecciona «cualquier ajuste con el mismo `config_hash`»: parte de la fila de `M1_FREEZE`, y exige coincidencia de modelo, código y dataset, más la evidencia de la llamada de ajuste que el propio procedimiento de congelación requirió para aceptar el run. Si hubiera ambigüedad devuelve cero filas en lugar de elegir una.
 
 **Qué no se concede**: `M1_LABELS`, `M1_HOLDOUT_REPORTS`, `M1_CALL_EVIDENCE`, `M1_QUALITY` ni el JSON del artefacto. Tampoco se abre `period_9`: la prueba reservada ya se consumió y puntuarla otra vez sería reabrir una selección.
 
-Si I2 prefiere otra forma —por ejemplo, una función que devuelva los coeficientes por `config_hash`— alcanza con que el resultado sea el mismo par y que la huella se verifique antes de puntuar. No implemento yo su lado.
+**Reparto**: la vista la despliega I1 como propietario del esquema; I2 autoriza el `SELECT` para el rol que ejecute el scoring; I2 implementa su lado del scoring y de la publicación. Sin esa confirmación, las vistas no se crean.
 
 ## Lo que este handoff no incluye
 

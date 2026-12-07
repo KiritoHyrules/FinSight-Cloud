@@ -15,7 +15,22 @@ Este documento describe la arquitectura **implementada y verificada**, y separa 
 
 Ningún objeto nuevo vive fuera de `EXAMEN_G9`. No hay servicios adicionales: todo el cómputo es SQL, procedimientos Python de Snowpark y un Streamlit in Snowflake ya existente para U1.
 
-## Cadena 1 — descriptiva (fuente → KPI → decisión)
+## Cadena 1 — descriptiva real (PC3/PC4 → KPI → decisión)
+
+No es la cadena de M1. Es la que ya existía y se conserva en solo lectura:
+
+```
+PC3_G9 / PC3_E (baseline publicada) · PC4_G9_R20261206T160021 (copia inmutable)
+  → vistas PIT heredadas (V_PC4_PIT_EXAMEN / V_PC4_PIT_EXAMEN_V2)
+  → cortes y puntero descriptivo [I2]
+  → seis KPI del tablero [I3]
+```
+
+Esta cadena no la modifica nadie: no se escribe en `PC3` ni en `PC4`, no se ejecuta limpieza heredada y el puntero descriptivo es independiente del predictivo. Su estado se documenta en D1 y en B2; su límite conocido es que la vista PIT heredada acredita un solo instante de predicción, no tres ventanas.
+
+## Cadena 1 bis — preparación analítica de M1 (distinta de la descriptiva)
+
+Es una cadena propia, construida desde el extracto medido, no un subproducto de PC3/PC4:
 
 ```
 liabilities.csv (Kaggle v1, ODbL)
@@ -26,7 +41,7 @@ liabilities.csv (Kaggle v1, ODbL)
   → M1_METRICS → B3 · docs/informe/03_comparacion_m1.md
 ```
 
-Puntos que la arquitectura garantiza: las etiquetas no son alcanzables desde el scoring; el manifiesto y la huella de contenido se comparan contra la tabla viva; la ausencia, el cero y el negativo son estados distintos.
+Puntos que esta cadena garantiza: las etiquetas no son alcanzables desde el scoring; el manifiesto y la huella de contenido se comparan contra la tabla viva; la ausencia, el cero y el negativo son estados distintos. Los KPI descriptivos del tablero **no** salen de acá: salen de la cadena 1.
 
 ## Cadena 2 — predictiva (entrada → artefacto → publicación → consumo)
 
@@ -42,6 +57,8 @@ M1_FIT_INPUT (excluye TEST por construcción)
 ```
 
 La flecha de I2 está **en revisión**, no integrada: el procedimiento y las vistas existen en su rama, y su aceptación depende de las brechas de restauración gobernada, publicación multi-entidad y ruta ordinal que registré en PR #5.
+
+**Regla de destino por tipo de resultado.** Un resultado ordinal —de M1 por la extensión del PR #7, o de M2 con `horizon = ASSIGN`— no va a `V_O2_PUBLISHED_OPERATIVE`. Esa vista sirve el consumo de v0.1 con `use_status = 'OPERATIVE'` y exige `pointer_scope = 'CONSUMER'`. Los resultados ordinales se publican en el registro experimental con `use_status = 'EXPERIMENTAL'` y se consumen por la vista experimental separada, con su propio puntero. Mandarlos a la vista operativa sería presentar una asignación descriptiva como predicción vigente.
 
 ## Cadena 3 — interfaz M2 (integrada en `main`)
 
@@ -59,6 +76,7 @@ Ambas vistas son `SECURE`, resuelven por manifiesto y fallan cerradas si el hash
 | Frontera | Estado |
 |---|---|
 | I3 → datos de M2 | `SELECT` en las dos vistas de `DEV_I1` (otorgado); `USAGE` de esquema pendiente de I2 |
+| Consumidor de scoring M1 → datos de M1 | interfaz preparada en `sql/m1/60_scoring_interface.sql` (`SECURE`, cohortes en lista blanca, `period_9` inalcanzable, coeficientes del artefacto congelado). **No desplegada**: espera autorización y rol de I2 |
 | I3 → internos de I1 | sin acceso a `M1_STG_SAVINGS`, `M1_LABELS`, `M1_METRICS`, `M1_HOLDOUT_REPORTS` ni evidencia |
 | I1 → escritura | solo `DEV_I1`; cero escritura en `DEV_I2`, `DEV_I3`, `PC3`, `PC4` |
 | Consumo → fixtures | el alcance `CONTROL` tiene vista propia; el consumo filtra `CONSUMER` |
