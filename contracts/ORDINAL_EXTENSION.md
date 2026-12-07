@@ -112,10 +112,16 @@ Verificados contra la implementación de I2 en `2878d05`, no solo contra la prop
 
 | Integrante | Versión | Cómo se registró |
 |---|---|---|
-| I3 | `65facfc` | Conformidad comunicada por canal interno; registrada por Dirección técnica en este hilo |
-| I2 | `65facfc` | Conformidad expresa por canal interno, relayada por Dirección técnica el 2026-12-07 |
+| I3 | `a2540f7` | Confirmación directa de la versión que integra `axis_version`, `input_cut` y los nombres físicos |
+| I2 | `65facfc` | Conformidad registrada en GitHub sobre esta propuesta, con los nombres físicos de su esquema |
 
-Ninguna de las dos es un comentario de aprobación en GitHub: son conformidades por canal interno y así se registran. Sobre esa base se incorpora la extensión a `COMMON.md` como versión compatible, sin tocar la semántica operativa de v0.1 ni recalcular las huellas ya emitidas.
+Ambas conformidades están registradas. Sobre esa base la extensión se incorporó a `COMMON.md` como versión compatible, sin tocar la semántica operativa de v0.1 ni recalcular las huellas ya emitidas.
+
+### Valor canónico de `axis_version`
+
+Las implementaciones no fijan un literal: `axis_version` entra como parámetro. Para este examen se fija el valor **`ordinal-cohort-month/v1`**, que describe el eje que ambas rutas comparten —cohorte ordinal × mes ordinal, 1..12, con el ancla que declare el protocolo—. La diferencia entre M1 y M2 no está en el eje sino en la grilla de fases (`protocol_variant`) y en el `input_cut`.
+
+Ninguna huella ya emitida se recalcula: ni el `config_hash` de M1 (`3d53685a…`) ni el de M2 (`bbd2d792…`) incluyen este campo. Toda operación nueva debe pasar el valor canónico; una implementación que haya emitido una operación nueva con otro valor lo alinea antes de emitir más.
 
 ## Estado del acuerdo
 
