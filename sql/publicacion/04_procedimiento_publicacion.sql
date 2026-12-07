@@ -208,6 +208,16 @@ BEGIN
     RETURN 'VALIDATION_BLOCKED';
   END IF;
 
+  IF (P_PUBLICATION_SCOPE = 'EXPERIMENTAL_ORDINAL'
+      AND V_AXIS_VERSION IS DISTINCT FROM EXAMEN_G9.DEV_I2.O2_CANONICAL_AXIS_VERSION()) THEN
+    CALL EXAMEN_G9.DEV_I2.O2_WRITE_AUDIT(
+      :P_OPERATION_ID, :V_RUN_ID, :V_MODEL_TASK, :V_ENTITY_KEY,
+      :V_PAYLOAD_HASH, NULL, 'PUBLISH_BLOCKED', 'PUBLISHED',
+      'EXPERIMENTAL_ORDINAL requires canonical axis_version ordinal-cohort-month/v1'
+    );
+    RETURN 'VALIDATION_BLOCKED';
+  END IF;
+
   IF (P_PUBLICATION_SCOPE = 'CONSUMER' AND V_INSTANT_KIND <> 'DATE_VERIFIED') THEN
     CALL EXAMEN_G9.DEV_I2.O2_WRITE_AUDIT(
       :P_OPERATION_ID, :V_RUN_ID, :V_MODEL_TASK, :V_ENTITY_KEY,
@@ -253,7 +263,8 @@ BEGIN
     INTO :V_PREV_PUBLICATION_ID, :V_PREV_OPERATION_ID
     FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
     WHERE pointer_name = 'PREDICTIVE'
-      AND pointer_scope = :P_PUBLICATION_SCOPE;
+      AND pointer_scope = :P_PUBLICATION_SCOPE
+      AND (:P_PUBLICATION_SCOPE <> 'EXPERIMENTAL_ORDINAL' OR model_task = :V_MODEL_TASK);
 
   BEGIN
     BEGIN TRANSACTION;
@@ -294,7 +305,8 @@ BEGIN
         updated_at = :V_POINTER_UPDATED_AT,
         lock_version = lock_version + 1
     WHERE pointer_name = 'PREDICTIVE'
-      AND pointer_scope = :P_PUBLICATION_SCOPE;
+      AND pointer_scope = :P_PUBLICATION_SCOPE
+      AND (:P_PUBLICATION_SCOPE <> 'EXPERIMENTAL_ORDINAL' OR model_task = :V_MODEL_TASK);
 
     IF (SQLROWCOUNT = 0) THEN
       INSERT INTO EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER (
@@ -517,6 +529,15 @@ BEGIN
     RETURN 'VALIDATION_BLOCKED';
   END IF;
 
+  IF (P_PUBLICATION_SCOPE = 'EXPERIMENTAL_ORDINAL'
+      AND V_AXIS_VERSION IS DISTINCT FROM EXAMEN_G9.DEV_I2.O2_CANONICAL_AXIS_VERSION()) THEN
+    CALL EXAMEN_G9.DEV_I2.O2_WRITE_AUDIT(
+      :V_REP_OP, :P_RUN_ID, :V_MODEL_TASK, NULL, NULL, NULL, 'PUBLISH_BLOCKED', 'PUBLISHED',
+      'EXPERIMENTAL_ORDINAL requires canonical axis_version ordinal-cohort-month/v1'
+    );
+    RETURN 'VALIDATION_BLOCKED';
+  END IF;
+
   IF (P_PUBLICATION_SCOPE = 'CONSUMER' AND V_INSTANT_KIND <> 'DATE_VERIFIED') THEN
     CALL EXAMEN_G9.DEV_I2.O2_WRITE_AUDIT(
       :V_REP_OP, :P_RUN_ID, :V_MODEL_TASK, NULL, NULL, NULL, 'PUBLISH_BLOCKED', 'PUBLISHED',
@@ -534,7 +555,8 @@ BEGIN
     INTO :V_PREV_PUBLICATION_ID, :V_PREV_OPERATION_ID
     FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
     WHERE pointer_name = 'PREDICTIVE'
-      AND pointer_scope = :P_PUBLICATION_SCOPE;
+      AND pointer_scope = :P_PUBLICATION_SCOPE
+      AND (:P_PUBLICATION_SCOPE <> 'EXPERIMENTAL_ORDINAL' OR model_task = :V_MODEL_TASK);
 
   BEGIN
     BEGIN TRANSACTION;
@@ -598,7 +620,8 @@ BEGIN
         updated_at = :V_POINTER_UPDATED_AT,
         lock_version = lock_version + 1
     WHERE pointer_name = 'PREDICTIVE'
-      AND pointer_scope = :P_PUBLICATION_SCOPE;
+      AND pointer_scope = :P_PUBLICATION_SCOPE
+      AND (:P_PUBLICATION_SCOPE <> 'EXPERIMENTAL_ORDINAL' OR model_task = :V_MODEL_TASK);
 
     IF (SQLROWCOUNT = 0) THEN
       INSERT INTO EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER (
@@ -695,7 +718,8 @@ $$;
 -- - Valida alcance, motivo y existencia exacta de la publicación objetivo dentro del
 --   mismo alcance (CONSUMER, CONTROL o EXPERIMENTAL_ORDINAL).
 -- - Acepta publicaciones multi-entidad: cuenta publication_id distintos, no filas.
--- - Exige una única fila de puntero por alcance y un estado gobernado
+-- - Exige una única fila de puntero por alcance (en EXPERIMENTAL_ORDINAL, una por
+--   model_task, para que M1 y M2 coexistan) y un estado gobernado
 --   (GOVERNED_EMPTY/GOVERNED_PUBLICATION); cualquier otro estado, ambigüedad o
 --   incompatibilidad se rechaza sin mover el puntero (fail-closed).
 -- - La fila publicada nunca se muta: solo se mueve la referencia del puntero.
@@ -739,37 +763,9 @@ BEGIN
     RETURN 'RESTORE_BLOCKED';
   END IF;
 
-  SELECT COUNT(*)
-    INTO :V_PTR_COUNT
-    FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-    WHERE pointer_name = 'PREDICTIVE'
-      AND pointer_scope = :P_PUBLICATION_SCOPE;
-
-  IF (V_PTR_COUNT <> 1) THEN
-    CALL EXAMEN_G9.DEV_I2.O2_WRITE_RESTORE_AUDIT(
-      COALESCE(:P_TARGET_OPERATION_ID, 'RESTORE-UNRESOLVED'), NULL, NULL, NULL, NULL,
-      :P_PUBLICATION_SCOPE, NULL, :P_TARGET_PUBLICATION_ID, 'RESTORE_BLOCKED',
-      :P_RESTORE_MOTIVE, 'pointer rows for scope <> 1'
-    );
-    RETURN 'RESTORE_BLOCKED';
-  END IF;
-
-  SELECT pointer_state, publication_id, operation_id
-    INTO :V_PTR_STATE, :V_PTR_PUB, :V_PTR_OP
-    FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-    WHERE pointer_name = 'PREDICTIVE'
-      AND pointer_scope = :P_PUBLICATION_SCOPE;
-
-  IF (V_PTR_STATE IS NULL
-      OR V_PTR_STATE NOT IN ('GOVERNED_EMPTY', 'GOVERNED_PUBLICATION')) THEN
-    CALL EXAMEN_G9.DEV_I2.O2_WRITE_RESTORE_AUDIT(
-      COALESCE(:P_TARGET_OPERATION_ID, 'RESTORE-UNRESOLVED'), :V_PTR_OP, NULL, NULL, NULL,
-      :P_PUBLICATION_SCOPE, :V_PTR_PUB, :P_TARGET_PUBLICATION_ID, 'RESTORE_BLOCKED',
-      :P_RESTORE_MOTIVE, 'pointer state is not governed'
-    );
-    RETURN 'RESTORE_BLOCKED';
-  END IF;
-
+  -- Resuelve primero la publicación objetivo (y su model_task): en EXPERIMENTAL_ORDINAL
+  -- M1 y M2 coexisten como filas de puntero distintas, y la restauración debe mover
+  -- solo la fila de la tarea objetivo sin desplazar a la otra.
   -- Cuenta publication_id distintos para admitir publicaciones multi-entidad.
   SELECT COUNT(DISTINCT publication_id)
     INTO :V_TARGET_COUNT
@@ -780,8 +776,8 @@ BEGIN
 
   IF (V_TARGET_COUNT <> 1) THEN
     CALL EXAMEN_G9.DEV_I2.O2_WRITE_RESTORE_AUDIT(
-      COALESCE(:P_TARGET_OPERATION_ID, 'RESTORE-UNRESOLVED'), :V_PTR_OP, NULL, NULL, NULL,
-      :P_PUBLICATION_SCOPE, :V_PTR_PUB, :P_TARGET_PUBLICATION_ID, 'RESTORE_BLOCKED',
+      COALESCE(:P_TARGET_OPERATION_ID, 'RESTORE-UNRESOLVED'), NULL, NULL, NULL, NULL,
+      :P_PUBLICATION_SCOPE, NULL, :P_TARGET_PUBLICATION_ID, 'RESTORE_BLOCKED',
       :P_RESTORE_MOTIVE, 'target publication not found or ambiguous in scope'
     );
     RETURN 'RESTORE_BLOCKED';
@@ -796,6 +792,40 @@ BEGIN
     WHERE publication_id = :P_TARGET_PUBLICATION_ID
       AND publication_scope = :P_PUBLICATION_SCOPE
       AND (:P_TARGET_OPERATION_ID IS NULL OR operation_id = :P_TARGET_OPERATION_ID);
+
+  -- Una fila de puntero por alcance; en EXPERIMENTAL_ORDINAL, una por model_task.
+  SELECT COUNT(*)
+    INTO :V_PTR_COUNT
+    FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+    WHERE pointer_name = 'PREDICTIVE'
+      AND pointer_scope = :P_PUBLICATION_SCOPE
+      AND (:P_PUBLICATION_SCOPE <> 'EXPERIMENTAL_ORDINAL' OR model_task = :V_TARGET_TASK);
+
+  IF (V_PTR_COUNT <> 1) THEN
+    CALL EXAMEN_G9.DEV_I2.O2_WRITE_RESTORE_AUDIT(
+      COALESCE(:P_TARGET_OPERATION_ID, 'RESTORE-UNRESOLVED'), NULL, :V_TARGET_RUN, :V_TARGET_TASK, NULL,
+      :P_PUBLICATION_SCOPE, NULL, :P_TARGET_PUBLICATION_ID, 'RESTORE_BLOCKED',
+      :P_RESTORE_MOTIVE, 'pointer rows for scope/model_task <> 1'
+    );
+    RETURN 'RESTORE_BLOCKED';
+  END IF;
+
+  SELECT pointer_state, publication_id, operation_id
+    INTO :V_PTR_STATE, :V_PTR_PUB, :V_PTR_OP
+    FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+    WHERE pointer_name = 'PREDICTIVE'
+      AND pointer_scope = :P_PUBLICATION_SCOPE
+      AND (:P_PUBLICATION_SCOPE <> 'EXPERIMENTAL_ORDINAL' OR model_task = :V_TARGET_TASK);
+
+  IF (V_PTR_STATE IS NULL
+      OR V_PTR_STATE NOT IN ('GOVERNED_EMPTY', 'GOVERNED_PUBLICATION')) THEN
+    CALL EXAMEN_G9.DEV_I2.O2_WRITE_RESTORE_AUDIT(
+      COALESCE(:P_TARGET_OPERATION_ID, 'RESTORE-UNRESOLVED'), :V_PTR_OP, :V_TARGET_RUN, :V_TARGET_TASK, NULL,
+      :P_PUBLICATION_SCOPE, :V_PTR_PUB, :P_TARGET_PUBLICATION_ID, 'RESTORE_BLOCKED',
+      :P_RESTORE_MOTIVE, 'pointer state is not governed'
+    );
+    RETURN 'RESTORE_BLOCKED';
+  END IF;
 
   IF (P_PUBLICATION_SCOPE = 'CONSUMER') THEN
     V_TARGET_USE_EXPECTED := 'OPERATIVE';
@@ -844,7 +874,8 @@ BEGIN
         updated_at = CURRENT_TIMESTAMP(),
         lock_version = lock_version + 1
     WHERE pointer_name = 'PREDICTIVE'
-      AND pointer_scope = :P_PUBLICATION_SCOPE;
+      AND pointer_scope = :P_PUBLICATION_SCOPE
+      AND (:P_PUBLICATION_SCOPE <> 'EXPERIMENTAL_ORDINAL' OR model_task = :V_TARGET_TASK);
 
     IF (SQLROWCOUNT = 0) THEN
       ROLLBACK;

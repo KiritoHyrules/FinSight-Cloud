@@ -40,7 +40,7 @@ Contrato `G1` para estados: en publicación, `status='PUBLISHED'` y
 | `O2_SCORING_PUBLISHED` | tabla | historial inmutable `PUBLISHED`; `use_status` `OPERATIVE`/`EXPERIMENTAL`; `publication_scope` = `CONSUMER`, `CONTROL` (X0) o `EXPERIMENTAL_ORDINAL`; `prediction_at` nullable e identidad ordinal (`instant_kind`, `axis_version`, `prediction_cohort`, `prediction_month`) |
 | `O2_OPERATION_AUDIT` | tabla | auditoría append-only de intentos: `APPLIED`, `IDEMPOTENT_NOOP`, `COLLISION_BLOCKED`, `PUBLISHED`, `PUBLISH_NOOP`, `PUBLISH_BLOCKED`, `PUBLISH_ROLLED_BACK`, `VALIDATION_BLOCKED`, `RESTORED`, `RESTORE_NOOP`, `RESTORE_BLOCKED`; incluye campos de restauración (alcance, publicación/operación anterior y nueva, marca y motivo) |
 | `O2_CONTINUITY_POINTER` | tabla | puntero BI/descriptivo independiente (C2) |
-| `O2_PREDICTIVE_POINTER` | tabla | puntero de publicación predictiva; una fila por `pointer_scope` (`CONSUMER`/`CONTROL`/`EXPERIMENTAL_ORDINAL`) |
+| `O2_PREDICTIVE_POINTER` | tabla | puntero de publicación predictiva; una fila por `pointer_scope` (`CONSUMER`/`CONTROL`) y, en `EXPERIMENTAL_ORDINAL`, una fila por `(pointer_scope, model_task)` para que M1 y M2 coexistan |
 | `O2_CANONICAL_PAYLOAD_HASH` | función | SHA-256 del payload canónico v0.1 (con fecha) |
 | `O2_DERIVE_OPERATION_ID` | función | operation_id estable v0.1 sin `run_id` ni hora de ejecución |
 | `O2_CANONICAL_PAYLOAD_HASH_ORDINAL` | función | SHA-256 del payload canónico ordinal experimental |
@@ -55,7 +55,7 @@ Contrato `G1` para estados: en publicación, `status='PUBLISHED'` y
 | `V_O2_PUBLISHED_OPERATIVE` | vista | interfaz de consumo: resuelve por JOIN directo la publicación `PUBLISHED` + `OPERATIVE` + `CONSUMER` apuntada por el puntero (`publication_id`); devuelve todas las entidades de la publicación; fail-closed si el puntero está vacío/`GOVERNED_EMPTY`/ambiguo |
 | `V_O2_PUBLISHED_APPROVED` | vista | alias de compatibilidad de `V_O2_PUBLISHED_OPERATIVE` |
 | `V_O2_PUBLISHED_CONTROL` | vista | publicación `CONTROL` apuntada por el puntero `CONTROL`; exclusiva de X0 (`DATE_VERIFIED` + `dataset_version LIKE 'X0-%'`); no es interfaz de consumo |
-| `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` | vista | publicación `EXPERIMENTAL_ORDINAL` apuntada por su puntero; exige `use_status='EXPERIMENTAL'` e `instant_kind='ORDINAL_EXPERIMENTAL'`; entrega `prediction_at` NULL |
+| `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` | vista | última publicación gobernada vigente de M1 y de M2 simultáneamente (JOIN por `model_task` + `publication_id`); exige `use_status='EXPERIMENTAL'`, `instant_kind='ORDINAL_EXPERIMENTAL'` y `axis_version='ordinal-cohort-month/v1'`; entrega `prediction_at` NULL |
 | `V_O2_EXPERIMENTAL_PUBLISHED` | vista | alias de `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` (solo puntero ordinal experimental) |
 | `V_O2_PUBLICATION_HISTORY` | vista | catálogo histórico sin puntero; acredita la independencia `CONSUMER`/`CONTROL`/`EXPERIMENTAL_ORDINAL` |
 | `V_O2_CANDIDATO_CANONICO` | vista | alias en español del esquema canónico para candidatos |
@@ -104,11 +104,13 @@ Contrato `G1` para estados: en publicación, `status='PUBLISHED'` y
 ## Punteros
 
 - `O2_CONTINUITY_POINTER`: `BI_CONTINUITY` → `C2` / `ATT_SUB_CRASH` / `LOCK_VERSION=3`.
-- `O2_PREDICTIVE_POINTER`: una fila por `pointer_scope`.
+- `O2_PREDICTIVE_POINTER`: una fila por `pointer_scope`; `EXPERIMENTAL_ORDINAL` usa una
+  fila por `model_task` (`M1` y `M2`), de modo que la publicación de una tarea no desplaza
+  a la otra y la restauración se hace por modelo.
   - `CONSUMER`: lo mueve la publicación de consumo y nunca lo reinicia el reset de X0.
   - `CONTROL`: lo mueve la publicación de control X0 y lo reinicia `O2_RESET_CONTROL_X0`.
-  - `EXPERIMENTAL_ORDINAL`: lo mueve la publicación ordinal experimental (M1/M2) y no
-    lo tocan ni el reset de X0 ni la publicación de consumo.
+  - `EXPERIMENTAL_ORDINAL`: lo mueve la publicación ordinal experimental de su `model_task`
+    y no lo tocan ni el reset de X0 ni la publicación de consumo.
 - `lock_version` es la versión del puntero; el reset de control no modifica la versión
   del puntero `CONSUMER` ni la del `EXPERIMENTAL_ORDINAL`.
 - La prueba 5 contrasta el puntero local con `V_PC4_PUBLICATION_STATUS` (solo lectura).
@@ -148,11 +150,16 @@ Contrato `G1` para estados: en publicación, `status='PUBLISHED'` y
   M1 usa `horizon='P1M'`; M2 usa `horizon='ASSIGN'`, `result_kind='SEGMENT'`,
   `result_num=NULL` y `result_label` obligatorio.
 - `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` (alias `V_O2_EXPERIMENTAL_PUBLISHED`) resuelve
-  solo el puntero ordinal y devuelve todas las entidades de su publicación.
-  `V_O2_PUBLICATION_HISTORY` conserva el historial y acredita la independencia de alcances.
+  el puntero ordinal por `(model_task, publication_id)`: devuelve simultáneamente la última
+  publicación gobernada de M1 y la de M2, con todas sus entidades y
+  `axis_version='ordinal-cohort-month/v1'`. Publicar o restaurar M1 no desplaza a M2 ni
+  viceversa. `V_O2_PUBLICATION_HISTORY` conserva el historial y acredita la independencia
+  de alcances.
 - `V_O2_PUBLISHED_OPERATIVE` no se contamina con salidas experimentales ni con X0.
-  La prueba 9 registra y publica M1 y M2 (M2 con dos entidades), restaura el puntero
-  ordinal, rechaza M2 en `CONTROL`/`CONSUMER` y confirma que el canal `CONSUMER` sigue vacío.
+  La prueba 9 publica M1 y M2 (M2 con dos entidades) y comprueba que ambos coexisten en la
+  vista con `axis_version='ordinal-cohort-month/v1'`; luego publica una nueva versión de M1
+  sin desplazar M2, restaura el puntero de M1 por modelo, rechaza M2 en
+  `CONTROL`/`CONSUMER` y confirma que `CONTROL` y `CONSUMER` siguen intactos.
 
 ## Orden de ejecución
 
@@ -205,7 +212,7 @@ Evidencia íntegra, QIDs y salidas completas se conservan en almacenamiento priv
 este repositorio público no incluye QIDs, credenciales ni datos reales. La corrida
 incremental del 2026-12-07 se ejecutó con la identidad de desarrollo de I2 (`R_DEV_I2`)
 sobre `WH_PC4` y esquema `EXAMEN_G9.DEV_I2`. Terminó con `X0` vigente solo en `CONTROL`
-(`RUN-X0-CONTROL-I3-20261207`, `publication_id=14724a1a-51dc-4940-b365-918bae594e77`),
+(`RUN-X0-CONTROL-I3-20261207`, `publication_id=14724a1a…`),
 puntero `CONSUMER` en `GOVERNED_EMPTY`, puntero `EXPERIMENTAL_ORDINAL` en `GOVERNED_EMPTY`
 y `V_O2_PUBLISHED_OPERATIVE` en 0 filas. No se enviaron consultas después de la
 verificación final para permitir que `WH_PC4` se suspenda por `auto_suspend=60`;
