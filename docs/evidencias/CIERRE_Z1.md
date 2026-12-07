@@ -56,10 +56,10 @@ Estado a `6bb8b6c`, sin contar lo que está en PRs abiertos.
 | F2 | Dos instantáneas sobre una corrección real | Caso testigo ejecutado y documentado en §2.10 | Protocolo genérico no ligado ni corrido | I1 |
 | F3 | Modelo frente a referencia, métricas, cobertura, segmentos | M1 en B3 (12 filas) y M2 en B3 (4 filas), con evaluaciones reservadas | Nada de cálculo; falta consolidar el capítulo 3 conjunto | I1 |
 | F4 | Reenvío idempotente | `IDEMPOTENT_NOOP` documentado sobre publicaciones reales | — | I2 |
-| F5 | Restauración y corte BI conservado | Restauración gobernada y de dos versiones (sintética) | F5 visible en tablero | I3 |
-| F6 | Dos perfiles, filtros antes de agregar | Smoke U1 con dos identidades | Aceptación del tablero | I3 |
+| F5 | Restauración y corte BI conservado | Restauración gobernada y de dos versiones (sintética) y «Predicción no disponible» en el tablero | Observar el tablero durante la restauración gobernada | I3 |
+| F6 | Dos perfiles, filtros antes de agregar | Smoke U1 con dos identidades; tablero con una sola identidad | Segundo perfil y control negativo sobre la vista real | I3 |
 | F7 | Monitoreo y alerta | A1 definido; demo parcial | Correcciones de A1/A2 (PR #24) y demo | I2 e I3 |
-| F8 | Decisión humana reproducible | — | Tablero y guion | I3 |
+| F8 | Decisión humana reproducible | — | Exportación, agregado→detalle y dos decisiones sustentadas en KPI y modelo | I3 |
 | F9 | Trazabilidad en cuatro etapas | Documentada sobre publicaciones reales | — | I2 |
 
 Correspondencia con los 20 indicadores: `C1.1` depende de B1 (PR #24); `C1.2` y `C1.3` de U2 (PR #9); `C2.3` sigue sin evidencia por F2; `C3.1`–`C3.4` con evidencia; `C3.5` de B6; `C4.1` y `C4.2` parciales; `C4.3` sin F6; `C4.4` parcial; `C5.1` y `C5.2` sin tablero; `C5.3` parcial; `C5.4` de la defensa.

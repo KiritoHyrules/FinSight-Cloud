@@ -38,9 +38,9 @@ Se repite A una vez para comprobar reproducibilidad: mismos filtros, mismos valo
 
 ## Prerrequisitos de acceso para I1 (no los otorgo yo)
 
-1. Identidad de I1 habilitada como **visitante** en la app de Streamlit — la habilita I3, dueña de `DEV_I3`.
-2. `SELECT` sobre `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` para el rol que I1 use como visitante — lo otorga I2, dueño de `DEV_I2`.
-3. `USAGE` sobre `DEV_I2` y sobre la base, si falta — I2.
+1. Identidad de I1 habilitada como **visitante** en la app de Streamlit — la habilita I3, dueña de `DEV_I3`, agregándola al archivo privado `dashboard_access.json` del paquete desplegado.
+2. **Nada más.** El tablero corre con **derechos del propietario** y consulta las vistas con ese rol, así que el visitante **no necesita `SELECT`** sobre `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` ni `USAGE` sobre `DEV_I2`. Pedirlos sería ampliar superficie sin necesidad.
+3. Si en el futuro el tablero pasara a *caller-rights*, recién entonces haría falta otorgar lectura al rol visitante, y eso lo decide I2 con I3.
 4. `R_AUDITOR` no es el rol de I1: es el consumidor de I3. No pedir prestado ese rol para la demostración.
 
 I1 no concede ninguno de estos privilegios: se solicitan con el nombre exacto del rol y quedan registrados por quien los otorga.
