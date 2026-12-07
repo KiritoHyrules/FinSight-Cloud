@@ -38,18 +38,21 @@ Contrato `G1` para estados: en publicación, `status='PUBLISHED'` y
 | `O2_OPERATION_REGISTRY` | tabla | traza inmutable de operaciones aplicadas (apoyo, no fuente de idempotencia) |
 | `O2_SCORING_CANDIDATE` | tabla | candidatos `CANDIDATE` / `EXPERIMENTAL` |
 | `O2_SCORING_PUBLISHED` | tabla | historial inmutable `PUBLISHED`; `use_status` `OPERATIVE`/`EXPERIMENTAL`; `publication_scope` = `CONSUMER` o `CONTROL` |
-| `O2_OPERATION_AUDIT` | tabla | auditoría append-only de intentos: `APPLIED`, `IDEMPOTENT_NOOP`, `COLLISION_BLOCKED`, `PUBLISHED`, `PUBLISH_NOOP`, `PUBLISH_BLOCKED`, `PUBLISH_ROLLED_BACK`, `VALIDATION_BLOCKED` |
+| `O2_OPERATION_AUDIT` | tabla | auditoría append-only de intentos: `APPLIED`, `IDEMPOTENT_NOOP`, `COLLISION_BLOCKED`, `PUBLISHED`, `PUBLISH_NOOP`, `PUBLISH_BLOCKED`, `PUBLISH_ROLLED_BACK`, `VALIDATION_BLOCKED`, `RESTORED`, `RESTORE_NOOP`, `RESTORE_BLOCKED`; incluye campos de restauración (alcance, publicación/operación anterior y nueva, marca y motivo) |
 | `O2_CONTINUITY_POINTER` | tabla | puntero BI/descriptivo independiente (C2) |
 | `O2_PREDICTIVE_POINTER` | tabla | puntero de publicación predictiva; una fila por `pointer_scope` (`CONSUMER`/`CONTROL`) |
 | `O2_CANONICAL_PAYLOAD_HASH` | función | SHA-256 del payload canónico |
 | `O2_DERIVE_OPERATION_ID` | función | operation_id estable sin `run_id` ni hora de ejecución |
 | `O2_WRITE_AUDIT` | procedimiento | registra un intento en auditoría |
+| `O2_WRITE_RESTORE_AUDIT` | procedimiento | registra restauración/bloqueo de puntero con actor/rol, alcance, publication_id/operation_id anterior y nuevo, marca y motivo |
 | `O2_REGISTER_CANDIDATE` | procedimiento | inserción idempotente con bloqueo de colisión |
 | `O2_PUBLISH_CANDIDATE` | procedimiento | promoción atómica, historial y puntero predictivo por alcance |
+| `O2_RESTORE_PUBLICATION` | procedimiento | restauración gobernada y auditada del puntero a una publicación existente del mismo alcance; fail-closed ante estados inválidos/no gobernados |
 | `O2_RESET_CONTROL_X0` | procedimiento | reset aislado de fixtures X0 y del puntero `CONTROL` (definido en `pruebas/00_reset_control_x0.sql`) |
 | `V_O2_PUBLISHED_OPERATIVE` | vista | interfaz de consumo: resuelve por JOIN directo la publicación `PUBLISHED` + `OPERATIVE` + `CONSUMER` apuntada por el puntero (`publication_id` + `operation_id`); fail-closed si el puntero está vacío/`GOVERNED_EMPTY`/ambiguo |
 | `V_O2_PUBLISHED_APPROVED` | vista | alias de compatibilidad de `V_O2_PUBLISHED_OPERATIVE` |
 | `V_O2_PUBLISHED_CONTROL` | vista | publicación `CONTROL` apuntada por el puntero `CONTROL` (JOIN directo, no fecha); no es interfaz de consumo |
+| `V_O2_EXPERIMENTAL_PUBLISHED` | vista | catálogo de salidas `CONTROL`/`EXPERIMENTAL` de M1/M2, excluye fixtures X0 (`dataset_version NOT LIKE 'X0-%'`); no es interfaz de consumo |
 | `V_O2_CANDIDATO_CANONICO` | vista | alias en español del esquema canónico para candidatos |
 | `V_O2_CONTROL_FIXTURE` | vista | fixtures sintéticos `X0_M1` y `X0_M2`; no evaluación |
 
@@ -99,6 +102,37 @@ Contrato `G1` para estados: en publicación, `status='PUBLISHED'` y
   del puntero `CONSUMER`.
 - La prueba 5 contrasta el puntero local con `V_PC4_PUBLICATION_STATUS` (solo lectura).
 
+## Restauración gobernada y multi-entidad
+
+- `O2_RESTORE_PUBLICATION(scope, publication_id, operation_id, motivo)` es la única vía
+  gobernada para mover el puntero a una publicación anterior. No muta la fila publicada.
+- Valida alcance, motivo, existencia exacta de la publicación objetivo en el mismo
+  alcance y un único puntero en estado `GOVERNED_EMPTY`/`GOVERNED_PUBLICATION`. Cualquier
+  estado inválido, ambiguo o no gobernado devuelve `RESTORE_BLOCKED` sin mover el puntero
+  (fail-closed).
+- Cada restauración escribe auditoría append-only con actor/rol (`CURRENT_USER`/
+  `CURRENT_ROLE`), `pointer_scope`, `publication_id` y `operation_id` anterior/nuevo,
+  `is_restoration=TRUE`, `restore_motive` y `outcome` `RESTORED`/`RESTORE_NOOP`/
+  `RESTORE_BLOCKED`. La publicación también audita el cambio de puntero con los mismos
+  campos (`outcome='PUBLISHED'`, `is_restoration=FALSE`).
+- La prueba 8 verifica que entidades distintas dentro de `CONSUMER` y dentro de `CONTROL`
+  no se mezclan al publicar ni al restaurar; que `CONSUMER` y `CONTROL` conservan
+  punteros y vistas independientes; y que objetivos cruzados, motivos vacíos, objetivos
+  inexistentes y estados no gobernados se rechazan sin mover el puntero.
+
+## M1/M2 experimental
+
+- `O2_PUBLISH_CANDIDATE` acepta `model_task` `M1` y `M2`. El canal de consumo exige
+  `publication_scope='CONSUMER'` + `use_status='OPERATIVE'`; una salida `EXPERIMENTAL`
+  en `CONSUMER` se bloquea (`VALIDATION_BLOCKED`).
+- Las salidas experimentales se publican en `CONTROL` con `use_status='EXPERIMENTAL'`.
+  `V_O2_PUBLISHED_CONTROL` expone la publicación apuntada y
+  `V_O2_EXPERIMENTAL_PUBLISHED` expone el catálogo M1/M2 de publicaciones
+  `CONTROL`/`EXPERIMENTAL`, excluyendo los fixtures X0 (`dataset_version NOT LIKE 'X0-%'`).
+- `V_O2_PUBLISHED_OPERATIVE` no se contamina con salidas experimentales ni con X0.
+  La prueba 9 registra y publica M1 y M2 experimentales, restaura el puntero `CONTROL`
+  y confirma que el canal `CONSUMER` sigue vacío.
+
 ## Orden de ejecución
 
 ```text
@@ -121,12 +155,14 @@ sql/publicacion/pruebas/04_prueba_aislamiento.sql
 sql/publicacion/pruebas/05_prueba_punteros.sql
 sql/publicacion/pruebas/06_soporte_m2.sql          -- complementario
 sql/publicacion/pruebas/07_prueba_atomicidad_y_regresion_i3.sql
+sql/publicacion/pruebas/08_prueba_multientidad_restauracion.sql
+sql/publicacion/pruebas/09_prueba_integracion_m1_m2_experimental.sql
 ```
 
 El reset solo elimina filas sintéticas `X0`/`X0_M2` de este esquema y solo reinicia el
 puntero `CONTROL`. La auditoría de producción es append-only; no se ejecuta limpieza de
-PC4 ni de objetos heredados. La prueba 7 limpia únicamente sus propias operaciones
-sintéticas de consumo.
+PC4 ni de objetos heredados. Las pruebas 7, 8 y 9 limpian únicamente sus propias
+operaciones sintéticas de consumo/experimentales.
 
 ## Resultado de la corrida de control (resumen sanitizado)
 
@@ -140,10 +176,15 @@ sintéticas de consumo.
 | 7A. Atomicidad | rollback total y reintento `PUBLISHED` | sin fila publicada, puntero intacto, auditoría `PUBLISH_ROLLED_BACK`, reintento aplicado |
 | 7B. Dos versiones | 1 fila vigente `PUBLISHED/OPERATIVE` | 2 versiones históricas, vista expone 1 fila (la vigente) |
 | 7C. Reset X0 | puntero `CONSUMER` y versión intactos | `operation_id`, `publication_id` y `lock_version` sin cambios |
-| 7D. Restauración `V1 -> V2 -> V1` | vista devuelve la publicación apuntada, no la más reciente | `V1` visible; tras `V2`, `V2` visible; al restaurar puntero a `V1`, solo `V1` y 0 filas de `V2` |
+| 7D. Restauración `V1 -> V2 -> V1` | vista devuelve la publicación apuntada, no la más reciente | `V1` visible; tras `V2`, `V2` visible; al restaurar puntero a `V1` con `O2_RESTORE_PUBLICATION`, solo `V1`, 0 filas de `V2` y auditoría `RESTORED` con publicación previa/nueva |
+| 8. Multi-entidad + restauración | entidades y alcances no se mezclan; restauración auditable y fail-closed | `CONSUMER` y `CONTROL` con 2 entidades cada uno: solo la publicación apuntada visible; restauración a la anterior exclusiva; objetivo cruzado/motivo vacío/inexistente/estado no gobernado `RESTORE_BLOCKED` sin mover el puntero |
+| 9. M1/M2 experimental | M1 y M2 en canal `CONTROL`/`EXPERIMENTAL` sin contaminar consumo ni mezclar X0 | 2 publicaciones experimentales expuestas; `V_O2_PUBLISHED_OPERATIVE`=0; catálogo experimental excluye X0; `CONSUMER` rechaza `EXPERIMENTAL` |
 
 Evidencia íntegra, QIDs y salidas completas se conservan en almacenamiento privado de I2;
-este repositorio público no incluye QIDs, credenciales ni datos reales. La corrida se
-ejecutó con la identidad de desarrollo de I2 (`R_DEV_I2`) sobre `WH_PC4` y finalizó con
-`WH_PC4` en `SUSPENDED`. `R_DEV_I2` no tiene `OPERATE` sobre el warehouse; la suspensión
-se verificó por `auto_suspend=60` tras la última consulta.
+este repositorio público no incluye QIDs, credenciales ni datos reales. La corrida
+incremental del 2026-12-07 se ejecutó con la identidad de desarrollo de I2 (`R_DEV_I2`)
+sobre `WH_PC4` y esquema `EXAMEN_G9.DEV_I2`. Terminó con `X0` vigente solo en `CONTROL`
+(`RUN-X0-CONTROL-I3-20261207`), puntero `CONSUMER` en `GOVERNED_EMPTY` y
+`V_O2_PUBLISHED_OPERATIVE` en 0 filas. No se enviaron consultas después de la verificación
+final para permitir que `WH_PC4` se suspenda por `auto_suspend=60`; `R_DEV_I2` no tiene
+`OPERATE` sobre el warehouse.

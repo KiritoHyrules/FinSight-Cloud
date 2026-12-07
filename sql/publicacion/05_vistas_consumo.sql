@@ -114,3 +114,38 @@ SELECT
   generated_at,
   input_hash
 FROM EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE;
+
+-- Catálogo de salidas experimentales M1/M2 en el canal CONTROL/EXPERIMENTAL.
+-- No es interfaz de consumo: no lo lee la app y no contamina V_O2_PUBLISHED_OPERATIVE.
+-- Expone el historial de publicaciones CONTROL experimentales para que M1 y M2 puedan
+-- registrarse/exponerse sin mezclarse con el fixture de control X0. Las filas X0 se
+-- identifican por su dataset_version 'X0-%' y permanecen solo en V_O2_PUBLISHED_CONTROL.
+CREATE OR REPLACE VIEW EXAMEN_G9.DEV_I2.V_O2_EXPERIMENTAL_PUBLISHED AS
+SELECT
+  p.publication_id,
+  p.publication_scope,
+  p.supersedes_operation_id,
+  p.run_id,
+  p.operation_id,
+  p.model_task,
+  p.model_version,
+  p.entity_key,
+  p.prediction_at,
+  p.horizon,
+  p.input_cut,
+  p.dataset_version,
+  p.generated_at,
+  p.result_kind,
+  p.result_num,
+  p.result_label,
+  p.score,
+  p.status,
+  p.use_status,
+  p.input_hash,
+  p.payload_hash,
+  p.published_at
+FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED p
+WHERE p.publication_scope = 'CONTROL'
+  AND p.status = 'PUBLISHED'
+  AND p.use_status = 'EXPERIMENTAL'
+  AND p.dataset_version NOT LIKE 'X0-%';

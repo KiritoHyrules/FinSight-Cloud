@@ -80,7 +80,9 @@ CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED (
   CONSTRAINT O2_PUB_USE_CHK CHECK (use_status IN ('OPERATIVE', 'EXPERIMENTAL'))
 );
 
--- Auditoría de intentos: append-only. Registra no-op, colisión, bloqueo y publicación.
+-- Auditoría de intentos: append-only. Registra no-op, colisión, bloqueo, publicación
+-- y restauración gobernada del puntero. Los campos de restauración permiten reconstruir
+-- actor/rol, alcance, publicación/operación anterior y nueva, y el motivo de la acción.
 CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT (
   audit_id               VARCHAR       NOT NULL,
   occurred_at            TIMESTAMP_NTZ NOT NULL,
@@ -96,6 +98,20 @@ CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT (
   target_stage           VARCHAR,
   detail                 VARCHAR
 );
+
+-- Migración idempotente de auditoría para restauraciones gobernadas.
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+  ADD COLUMN IF NOT EXISTS pointer_scope VARCHAR;
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+  ADD COLUMN IF NOT EXISTS previous_publication_id VARCHAR;
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+  ADD COLUMN IF NOT EXISTS new_publication_id VARCHAR;
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+  ADD COLUMN IF NOT EXISTS previous_operation_id VARCHAR;
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+  ADD COLUMN IF NOT EXISTS is_restoration BOOLEAN;
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+  ADD COLUMN IF NOT EXISTS restore_motive VARCHAR;
 
 -- Puntero de continuidad BI: separado del puntero predictivo.
 CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_CONTINUITY_POINTER (

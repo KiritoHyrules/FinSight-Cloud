@@ -375,28 +375,20 @@ SELECT
               AND horizon = 'P1M' AND operation_id = $I3_D1_OP) = 0,
       'PASS', 'FAIL') AS V2_IS_VISIBLE_CHECK;
 
--- 7D.c · restaura el puntero CONSUMER a la publicación V1 y verifica V1 exclusivo.
+-- 7D.c · restaura el puntero CONSUMER a la publicación V1 mediante el procedimiento
+-- gobernado O2_RESTORE_PUBLICATION (auditado y fail-closed) y verifica V1 exclusivo.
 SET I3_D1_PUBLICATION_ID = (
   SELECT MAX(publication_id) FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
   WHERE operation_id = $I3_D1_OP AND publication_scope = 'CONSUMER'
 );
+SET I3_D2_PUBLICATION_ID = (
+  SELECT MAX(publication_id) FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+  WHERE operation_id = $I3_D2_OP AND publication_scope = 'CONSUMER'
+);
 
-UPDATE EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-SET pointer_state = 'GOVERNED_PUBLICATION',
-    publication_scope = 'CONSUMER',
-    operation_id = $I3_D1_OP,
-    publication_id = $I3_D1_PUBLICATION_ID,
-    model_task = 'M1',
-    model_version = 'demo-v1',
-    input_cut = 'I3-D1',
-    dataset_version = 'I3-DS-20261206',
-    publication_status = 'PUBLISHED',
-    use_status = 'OPERATIVE',
-    published_at = $I3_PUBLISHED_AT_V1,
-    updated_at = CURRENT_TIMESTAMP(),
-    lock_version = lock_version + 1
-WHERE pointer_name = 'PREDICTIVE'
-  AND pointer_scope = 'CONSUMER';
+CALL EXAMEN_G9.DEV_I2.O2_RESTORE_PUBLICATION(
+  'CONSUMER', $I3_D1_PUBLICATION_ID, $I3_D1_OP, 'I3-REG7D restore V2 -> V1'
+);
 
 SELECT
   'TEST_7D_C_RESTORED_V1' AS TEST_ID,
@@ -416,6 +408,15 @@ SELECT
      WHERE model_task = 'M1' AND model_version = 'demo-v1'
        AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
        AND horizon = 'P1M' AND operation_id = $I3_D2_OP) AS V2_ROWS,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+     WHERE operation_id = $I3_D1_OP AND outcome = 'RESTORED'
+       AND pointer_scope = 'CONSUMER' AND is_restoration = TRUE) AS RESTORE_AUDIT_ROWS,
+  (SELECT MAX(previous_publication_id) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+     WHERE operation_id = $I3_D1_OP AND outcome = 'RESTORED') AS RESTORE_PREVIOUS_PUBLICATION_ID,
+  (SELECT MAX(new_publication_id) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+     WHERE operation_id = $I3_D1_OP AND outcome = 'RESTORED') AS RESTORE_NEW_PUBLICATION_ID,
+  (SELECT MAX(restore_motive) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+     WHERE operation_id = $I3_D1_OP AND outcome = 'RESTORED') AS RESTORE_MOTIVE,
   IFF((SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
         WHERE model_task = 'M1' AND model_version = 'demo-v1'
           AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
@@ -428,7 +429,13 @@ SELECT
             WHERE model_task = 'M1' AND model_version = 'demo-v1'
               AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
               AND horizon = 'P1M' AND operation_id = $I3_D2_OP) = 0,
-      'PASS', 'FAIL') AS RESTORATION_TO_V1_CHECK;
+      'PASS', 'FAIL') AS RESTORATION_TO_V1_CHECK,
+  IFF((SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
+        WHERE operation_id = $I3_D1_OP AND outcome = 'RESTORED'
+          AND pointer_scope = 'CONSUMER' AND is_restoration = TRUE
+          AND previous_publication_id = $I3_D2_PUBLICATION_ID
+          AND new_publication_id = $I3_D1_PUBLICATION_ID) = 1,
+      'PASS', 'FAIL') AS RESTORE_AUDIT_CHECK;
 
 -- Limpieza final de los datos sintéticos de esta prueba (deja auditoría como evidencia).
 UPDATE EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
