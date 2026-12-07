@@ -42,12 +42,17 @@ def main():
         st.error("No se pudo consultar el corte seleccionado.")
         st.stop()
 
-    if len(rows) != 1:
-        st.warning("No hay un agregado único para este corte y período.")
+    if len(rows) != 1 or rows[0]["K03"] is None or rows[0]["K04"] is None:
+        st.warning("No hay un agregado único y completo para este corte y período.")
         st.stop()
 
     row = rows[0]
-    st.table([{"Corte": row["CUT_ID"], "Período": PERIOD, "K03": row["K03"], "K04": row["K04"]}])
+    st.table([{
+        "Corte": row["CUT_ID"],
+        "Período": PERIOD,
+        "K03": f"{row['K03']:.8f}",
+        "K04": f"{row['K04']:.8f}",
+    }])
     output = StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(["cut_id", "period", "k03", "k04"])
