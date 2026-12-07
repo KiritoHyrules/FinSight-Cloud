@@ -1,6 +1,6 @@
 # Smoke G0/U1 en Snowflake
 
-**Estado I3 · PARTIAL.** Se verificaron autenticación RSA, contexto de I3, lectura de la vista PIT cerrada y escritura aislada en una tabla temporal. La app sintética se creó por SQL en el espacio autorizado y apareció en el inventario de Streamlit. I2 abrió la app desde su sesión y recibió una denegación antes de los filtros. Pendiente verificar el acceso después de fijar la versión de Streamlit. Los valores de la matriz son esperados de control.
+**Estado I3 · PARTIAL.** Se verificaron autenticación RSA, contexto de I3, lectura de la vista PIT cerrada y escritura aislada en una tabla temporal. La app sintética se creó por SQL en el espacio autorizado y apareció en el inventario de Streamlit. I2 confirmó el perfil restringido en Snowsight tras el redespliegue. Pendiente registrar el resultado del perfil completo de I3. Los valores de la matriz son esperados de control.
 
 ## Preparación y ejecución
 
@@ -26,3 +26,5 @@ En el primer intento de apertura, ambas identidades llegaron al inicio de Stream
 El runtime warehouse usa la versión de Streamlit fijada en environment.yml. Si el control deniega acceso, distinguir el diagnóstico de identidad no entregada del de identidad entregada pero fuera de la lista. Reabrir la app y usar Reboot si la sesión conserva el entorno previo. El rol que concede USAGE solo habilita la apertura. El perfil de datos se determina por el nombre exacto del visitante devuelto por Streamlit.
 
 El primer intento con el entorno fijado informó que python==3.11 no se encontraba como paquete. Se retiró el pin de Python de environment.yml para usar la versión base del runtime warehouse. La restricción requires-python permanece en pyproject.toml.
+
+En el reintento posterior a la corrección del entorno, I2 confirmó que «Todos» muestra total 7, una fila Compartido y descarga CSV. «Reservado» muestra «Sin filas visibles para esta selección» y no ofrece descarga. Esta observación corresponde al smoke sintético; quedan pendientes el perfil completo de I3 y la lectura de una publicación de control de X0.
