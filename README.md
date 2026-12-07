@@ -35,6 +35,10 @@ Todos: pruebas de sus tarjetas, evidencia e informe. Ver dependencias en `KANBAN
 
 No activar facturación ni contratar servicios. No entrenar localmente y subir resultados como evidencia cloud. Las consultas de contexto en `sql/g0_context.sql` son para inspección; ejecutar consultas con cómputo solo tras autorización de I2. No imprimir salidas sensibles. No hay dependencias del proyecto instaladas todavía: se fijan tras comprobar runtime y paquetes disponibles.
 
+Para G0, I2 confirma saldo gratuito, vigencia y autorización de la prueba antes de ejecutar. Confirmar lectura de la baseline cerrada y escritura aislada solo en el espacio de desarrollo asignado; una conexión exitosa no acredita esos permisos. Registrar identidad, contexto y evidencia completa en la ubicación privada autorizada.
+
+Si la conexión OAuth individual requiere volver al navegador, mantener el flujo aprobado y agrupar las consultas ya autorizadas de una misma comprobación en una sola ejecución de la CLI. No compartir tokens, habilitar su almacenamiento para sortear un fallo ni cambiar los perfiles de otros integrantes.
+
 ## Entrega y seguridad
 
 `docs/matrices/` contiene formatos vacíos del Anexo B, `docs/informe/` los capítulos y `tests/` los criterios de aceptación. `evidence/README.md` explica el registro. Completar con ejecuciones reales, no plantillas simuladas. Los informes íntegros, evidencias y acceso al dashboard se comparten con evaluador autorizado en cloud. No publicar datos bancarios, IDs, credenciales, capturas o registros sensibles. Revisión manual obligatoria antes de cada push. `scripts/check_public_staging.py` es auxiliar. No subir el ZIP de distribución ni los antecedentes privados. El repo público no implica acceso público a Snowflake.

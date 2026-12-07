@@ -1,6 +1,6 @@
-# Contrato común G1 — DRAFT
+# Contrato común G1 — interfaz lógica v0.1
 
-Estado: **NO RATIFICADO**. I1 consolida; I2 valida productor/publicación; I3 valida consumidor. Confirmar en PR por los tres. Los nombres abajo son semánticos, no DDL aprobado. G1 congela interfaz mínima; D1 completa protocolo temporal antes de ajuste y prueba. No incluir datos de conexión privados aquí.
+Estado: **interfaz lógica v0.1 ratificada; integración pendiente**. El [PR #1] es la referencia de ratificación. La conformidad abarca la interfaz original; no aprueba nuevos campos ordinales, nombres físicos, permisos efectivos ni resultados de X0. D1 documenta el protocolo temporal por separado. No incluir datos de conexión privados aquí.
 
 | Bloque | Decisión que debe cerrarse | Responsable / estado |
 |---|---|---|
@@ -8,16 +8,16 @@ Estado: **NO RATIFICADO**. I1 consolida; I2 valida productor/publicación; I3 va
 | Dataset | unidad, claves, tipos, nulabilidad, instante, ventana, horizonte, fechas negocio/disponible, features, nulos, etiqueta/madurez, dataset_id/hash, partición | I1 · pendiente D1 |
 | Evaluación | train/val/test cronológicos, etiquetas maduras, referencia, métrica, umbral, criterio, segmento crítico y decisión por modelo | I1/I3 · pendiente |
 | Modelos | tarea, versión, dataset, dependencias/seed/config, artefacto cloud, ejecución, estado de uso | I1/I3 · pendiente |
-| Inferencia | campos semánticos de abajo, tipos, claves, grano, idempotencia, interfaz de scoring | I2/I1/I3 · pendiente |
-| Publicación | candidato/vigente, validaciones, reenvío, restauración, antigüedad, puntero predictivo separado, no disponible/experimental | I2/I3 · pendiente |
+| Inferencia | campos semánticos de abajo, tipos, claves, grano, idempotencia, interfaz de scoring | I1/I2/I3 · interfaz lógica ratificada; implementación por verificar en X0 |
+| Publicación | candidato/vigente, validaciones, reenvío, restauración, antigüedad, puntero predictivo separado, no disponible/experimental | I2/I3 · reglas lógicas ratificadas; implementación por verificar en X0 |
 | Seguridad | identidades separadas, escritura propia, promoción, ACL efectiva, filtros/totales/exportación | I2/I3 · pendiente |
 | Evidencia | run_id, QID, versiones, fecha, recurso, esperado/observado, estado, intento, ubicación autorizada | todos · pendiente |
 
-## Interfaz mínima propuesta v0.1 — ratificar en G1 (no DDL desplegado)
+## Interfaz lógica v0.1 (no acredita DDL desplegado)
 
-Contrato lógico de salida de scoring y vista consumidora. Los tipos siguientes son decisiones propuestas, no introspección del entorno. Ajustar una sola vez en G1 según unidades reales; registrar nombres físicos y versión. Normalizar tiempos a UTC con TIMESTAMP_NTZ (conversión explícita, no descartar zona); período/horizonte con representación inequívoca acordada. M1 y M2 usan el mismo formato de salida aunque sus datasets difieran.
+Contrato lógico de salida de scoring y vista consumidora. Los tipos fijan la interfaz, no describen el entorno desplegado. Normalizar los instantes acreditados a UTC con TIMESTAMP_NTZ (conversión explícita, no descartar zona); usar una representación inequívoca del período y el horizonte. M1 y M2 usan el mismo formato de salida cuando sus resultados son compatibles con el contrato. No asignar fechas ficticias a resultados ordinales.
 
-| Campo | Tipo Snowflake propuesto | Nulabilidad / regla |
+| Campo | Tipo Snowflake | Nulabilidad / regla |
 |---|---|---|
 | run_id | VARCHAR | NOT NULL; corrida integral, enlaza eventos |
 | operation_id | VARCHAR | NOT NULL; huella de operación canónica, estable ante reenvío |
@@ -45,10 +45,30 @@ Contrato lógico de salida de scoring y vista consumidora. Los tipos siguientes 
 
 Fuentes técnicas: [constraints de Snowflake](https://docs.snowflake.com/en/sql-reference/constraints-overview), [seguridad Streamlit](https://docs.snowflake.com/en/developer-guide/streamlit/object-management/security), [restricted caller’s rights](https://docs.snowflake.com/en/developer-guide/streamlit/features/restricted-callers-rights).
 
+## Puntos de revisión para I2 e I3
+
+La ratificación de v0.1 es lógica. En X0 se verifica el recorrido `entrada versionada → scoring → candidato → publicación → vista consumidora`, sin adaptar cada consumidor a un formato distinto.
+
+| Revisor | Decisión necesaria para ratificar | Evidencia esperada |
+|---|---|---|
+| I2 · productor y publicación | Invocación y retorno de scoring; objeto de entrada sin etiquetas; objetos candidato y publicado; identidad ejecutora; grano y esquema; serialización de huellas y publicación por un solo responsable. | Una salida candidata comprobable y un reenvío que conserva resultado y puntero; salida inválida retenida sin alterar lo publicado. |
+| I3 · consumo | Vista y columnas que leerá la app; unidades, zona horaria y horizonte; comportamiento ante corte incompatible o salida experimental; filtros aplicados antes de agregaciones y exportación. | El control X0 se consume desde la interfaz acordada; dos perfiles ven solo su ámbito. |
+| I1 · datos y scoring | Alinear claves y tipos entre dataset y scoring; conservar versiones y cortes; entregar a P2 solo features disponibles para inferencia. | El contrato distingue las entradas de scoring de las etiquetas y del protocolo de evaluación; [D1](../docs/informe/02_preparacion_temporal.md) documenta las decisiones temporales aún abiertas. |
+
+Para revisar **antes** de X0, basta acordar la interfaz y el esperado de cada control. El PR de ratificación debe dejar explícito qué se aprobó, qué falta verificar en cloud y quién lo verifica. No bloquear el acuerdo lógico por fechas de particiones aún desconocidas; no declarar resueltos los nombres físicos, permisos, runtime o evidencia X0 sin verificarlos.
+
+### Decisiones de I1 para el scoring
+
+- Vincular cada ejecución a una versión inmutable del dataset y su manifiesto de entrada: corte, grano, esquema ordenado de predictores y huella. Seleccionar por lista permitida de columnas; el objetivo, su madurez y los valores de períodos futuros quedan fuera de la entrada de scoring.
+- Mantener el período objetivo en el grano del dataset. Al proyectar a la interfaz común, verificar que el horizonte y el instante identifican un solo período objetivo por clave lógica; si no, bloquear la proyección y resolver el grano con I2 e I3 antes de ratificar.
+- Conservar ausencia como NULL, distinta de cero o un valor negativo observado. D1 decidirá exclusiones y elegibilidad con evidencia; la falta de histórico no se sustituye con fechas inferidas ni modifica los estados de publicación.
+
 ## Ratificación
 
-- I1: pendiente
-- I2: pendiente
-- I3: pendiente
-- Versión aprobada / PR / fecha: pendiente
-- Pendientes D1 y decisiones que no bloquean interfaces: pendiente
+- I1: conformidad con la interfaz lógica y las reglas de entrada anteriores; sin congelar población, ventanas ni nombres físicos.
+- I2: conformidad registrada en el [PR #1](https://github.com/KiritoHyrules/FinSight-Cloud/pull/1) para invocación y retorno, entrada sin etiquetas, separación candidato/publicado, huellas, publicador único y punteros de continuidad y predicción separados. Los permisos efectivos y nombres físicos se validarán en X0.
+- I3: conformidad con la interfaz lógica consumidora comunicada por I3 por canal interno y [registrada por I2](https://github.com/KiritoHyrules/FinSight-Cloud/pull/1#issuecomment-7472111289) el 2026-12-07. No se presenta como una aprobación directa de I3 en GitHub.
+- Versión aprobada: **v0.1**, interfaz lógica original. Referencia: hilo de ratificación del [PR #1]. La integración se identifica por separado mediante el SHA de squash.
+- Fuera de esta aprobación: extensión ordinal, evidencias de D1, nombres físicos, permisos efectivos y ejecución de X0. Hasta ratificar la extensión, los resultados ordinales quedan en el entorno experimental autorizado y no se publican como predicciones operativas actuales.
+
+[PR #1]: https://github.com/KiritoHyrules/FinSight-Cloud/pull/1
