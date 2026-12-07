@@ -41,11 +41,62 @@ Estado del informe, matrices, rúbrica y trazabilidad con lo **ya integrado en `
 - F2 aprobada: no se ejecutó completa y no se acredita por conteo de filas.
 - El modelo M1 como operativo: perdió contra persistencia y así quedó registrado.
 
-## 5. Estado del PR #10 antes de proponer su cierre
+## 5. PR #10 — cerrado por sustitución
 
-`feat/M2-ordinal-input` conserva **cuatro archivos exclusivos** respecto de `main`:
+`feat/M2-ordinal-input` se cerró sin fusionar: sus cuatro archivos exclusivos quedaron reemplazados por los entregables congelados de `88cbee7` y su historial sigue consultable. La evaluación reservada entró por su propio PR (`cc6b966`).
 
-- `models/m2/REAL_RESULTS.md` — narrativa de los resultados reales; su contenido ya está en el artefacto congelado y en `03_comparacion_m2.md`.
-- `models/m2/features_ordinal.sql`, `fit_segmentacion.sql`, `validacion_segmentacion.sql` — versiones de trabajo **previas** al congelamiento, con hashes distintos de `frozen_fit_v1.sql` y `frozen_validate_v1.sql`.
 
-No se pierde evidencia congelada si se cierra, porque la evidencia está en `88cbee7`. Pero **no se cierra sin preservar esos cuatro archivos** o sin que I3 los integre: son trabajo suyo y su eliminación no la decide I1. Propuesta: que I3 rebase el PR #10 y lo integre, o que autorice un PR de preservación con los cuatro archivos.
+## 6. Auditoría: rúbrica ↔ pruebas obligatorias ↔ evidencia integrada
+
+Estado a `6bb8b6c`, sin contar lo que está en PRs abiertos.
+
+| Prueba | Qué exige | Evidencia integrada hoy | Falta | Dueño |
+|---|---|---|---|---|
+| F1 | Continuidad BI, dos KPI con cálculo independiente y misma población | O1 y oráculo C2 integrados (`ab42519`) | Conciliación U2 (PR #9, draft) y tablero | I3 |
+| F2 | Dos instantáneas sobre una corrección real | Caso testigo ejecutado y documentado en §2.10 | Protocolo genérico no ligado ni corrido | I1 |
+| F3 | Modelo frente a referencia, métricas, cobertura, segmentos | M1 en B3 (12 filas) y M2 en B3 (4 filas), con evaluaciones reservadas | Nada de cálculo; falta consolidar el capítulo 3 conjunto | I1 |
+| F4 | Reenvío idempotente | `IDEMPOTENT_NOOP` documentado sobre publicaciones reales | — | I2 |
+| F5 | Restauración y corte BI conservado | Restauración gobernada y de dos versiones (sintética) | F5 visible en tablero | I3 |
+| F6 | Dos perfiles, filtros antes de agregar | Smoke U1 con dos identidades | Aceptación del tablero | I3 |
+| F7 | Monitoreo y alerta | A1 definido; demo parcial | Correcciones de A1/A2 (PR #24) y demo | I2 e I3 |
+| F8 | Decisión humana reproducible | — | Tablero y guion | I3 |
+| F9 | Trazabilidad en cuatro etapas | Documentada sobre publicaciones reales | — | I2 |
+
+Correspondencia con los 20 indicadores: `C1.1` depende de B1 (PR #24); `C1.2` y `C1.3` de U2 (PR #9); `C2.3` sigue sin evidencia por F2; `C3.1`–`C3.4` con evidencia; `C3.5` de B6; `C4.1` y `C4.2` parciales; `C4.3` sin F6; `C4.4` parcial; `C5.1` y `C5.2` sin tablero; `C5.3` parcial; `C5.4` de la defensa.
+
+**Inconsistencias detectadas**, para resolver antes de exportar:
+
+1. Hay **dos definiciones de A1**: `docs/monitoreo/A1_definicion.md` y `docs/evidencias/A1_A2_monitoreo_I2.md`. Debe quedar una sola canónica, con la otra referenciada como contribución, no como contrato paralelo.
+2. `B5` consolidado sigue vacío y tiene aportes de los tres; lo consolida I3.
+3. `C5.3` dice «parcial» aunque el repositorio y las evidencias ya están integrados; se revisa al cierre.
+4. La portada sigue sin datos de los integrantes.
+
+## 7. Sustentación — 10 minutos, tres integrantes
+
+| Min | Quién | Contenido | Cómo se muestra |
+|---|---|---|---|
+| 0:00–3:30 | I1 | Problema y decisión; D1/F2 con lo ejecutado y lo no acreditado; M1: el modelo **pierde** contra persistencia y así se reporta; M2: congelamiento, evaluación reservada única y `config_hash` recomputable | Lámina con B3 y una frase de límite por modelo |
+| 3:30–6:30 | I2 | Publicación real M1+M2, idempotencia, coexistencia por tarea, manifiesto gobernado, F4/F5/F9 y monitoreo | Lámina del manifiesto y la reconciliación de X0 |
+| 6:30–10:00 | I3 | Tablero, F1/F6/F8, F5 visible y alerta F7; decisión reproducible y límites | Demostración en vivo con dos perfiles y exportación |
+
+Regla de honestidad para la defensa: lo que no tenga evidencia integrada se dice «parcial» y se nombra qué falta. No se presentan PASS anticipados ni se lee un `published_at` como datos recientes.
+
+## 8. Verificación final de acceso y reproducibilidad
+
+1. `git status` limpio y `main` en el SHA del cierre.
+2. `python -m unittest discover -s tests` → 89 OK; `python tests/check_sql_procedures.py` → 4 cuerpos compilan.
+3. Artefactos: `python models/m2/frozen_config.py` reproduce `bbd2d792…`; SHA-256 del JSON con normalización LF `a2d5ac86…`; `M1_FREEZE` conserva `3d53685a…`.
+4. Informe y evidencias: abrir el enlace con una identidad autorizada **distinta del propietario** y confirmar vigencia al 14/12.
+5. Tablero: dos selecciones reproducibles, mismos filtros, exportación comparable contra B3.
+6. Sanidad: sin credenciales, account locators, identificadores completos ni nombres personales.
+7. Cierre: PDF exportado y enlace probado; registrar quién verificó y cuándo.
+
+## 9. Portada — qué falta
+
+Faltan solo datos que no se inventan: nombres completos y códigos UNI de los tres integrantes, sección y docente, título definitivo del informe, fecha oficial (14/12/2026) y los enlaces finales de repositorio, informe y demostración. La plataforma y los servicios ya están definidos: Snowflake, Streamlit in Snowflake y GitHub; el dataset es `jcrb22/data-banco-bbva` v1 bajo ODbL 1.0 y requiere atribución.
+
+## 10. F2 con precisión
+
+- **Ejecutado**: inventario de solo lectura sobre las vistas PIT autorizadas; un único instante de predicción acreditado; sin `mature_at`; caso testigo en el que el corte anterior excluye la corrección tardía y el posterior la recupera.
+- **No ejecutado**: `d1_preflight.sql` con sus cinco adaptadores no está ligado a objetos autorizados ni se corrió en Snowflake. Sus resultados no son evidencia.
+- **Estado**: F2 `PARTIAL`. No se aprueba por conteo de filas y no se declara disponibilidad histórica.
