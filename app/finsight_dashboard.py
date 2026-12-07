@@ -1,5 +1,7 @@
-"""Owner-rights dashboard for the authorized I3 viewer."""
+"""Owner-rights dashboard with server-side scopes and selection exports."""
+import csv
 import json
+from io import StringIO
 from pathlib import Path
 
 import streamlit as st
@@ -8,10 +10,39 @@ from snowflake.snowpark.context import get_active_session
 from x0_consumer import matches_publication
 
 KPIS = ("K01", "K02", "K03", "K04", "K05", "K06")
+PERIOD = "period_1"
 KPI_QUERY = """
-SELECT CUT_ID, K01, K02, K03, K04, K05, K06
-FROM PC4_G9_R20261206T160021.ANALYTICS.V_PC4_KPI_CORTE
-WHERE CUT_ID = ?
+WITH period_check AS (
+    SELECT TARGET_CUT_ID
+    FROM PC4_G9_R20261206T160021.ANALYTICS.V_FACT_AHORRO_SELECCION
+    WHERE TARGET_CUT_ID = ?
+    GROUP BY TARGET_CUT_ID
+    HAVING COUNT(DISTINCT PERIOD) = 1 AND MIN(PERIOD) = ?
+       AND COUNT(PERIOD) = COUNT(*)
+)
+SELECT k.CUT_ID, k.K01, k.K02, k.K03, k.K04, k.K05, k.K06
+FROM PC4_G9_R20261206T160021.ANALYTICS.V_PC4_KPI_CORTE k
+JOIN period_check p ON p.TARGET_CUT_ID = k.CUT_ID
+"""
+SEGMENT_KPI_QUERY = """
+WITH monthly AS (
+    SELECT CLIENTE_ID, MONTH_NUMBER, SUM(INDICE_AHORRO) AS SAVINGS
+    FROM PC4_G9_R20261206T160021.ANALYTICS.V_DETALLE_AHORRO_ACL
+    WHERE CUT_ID = ? AND PERIOD = ? AND AUTH_SEGMENT_ID = ?
+      AND MONTH_NUMBER IN (11, 12) AND INDICE_AHORRO > 0
+    GROUP BY CLIENTE_ID, MONTH_NUMBER
+),
+pairs AS (
+    SELECT MAX(IFF(MONTH_NUMBER = 11, SAVINGS, NULL)) AS S11,
+           MAX(IFF(MONTH_NUMBER = 12, SAVINGS, NULL)) AS S12
+    FROM monthly
+    GROUP BY CLIENTE_ID
+)
+SELECT AVG(IFF(S12 < S11, 1, 0)) AS K03,
+       AVG((S12 - S11) / NULLIF(S11, 0)) AS K04
+FROM pairs
+WHERE S11 > 0 AND S12 IS NOT NULL
+HAVING COUNT(*) > 0
 """
 ORDINAL_QUERY = """
 WITH ordinal AS (
@@ -63,15 +94,27 @@ LIMIT 1
 """
 
 
-def viewer_has_access():
+def viewer_scope():
     viewer = getattr(getattr(st, "user", None), "user_name", None)
     if not viewer:
-        return False
+        return None
     try:
         profile = json.loads(Path(__file__).with_name("dashboard_access.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return False
-    return isinstance(profile, dict) and viewer == profile.get("authorized_user")
+        return None
+    if not isinstance(profile, dict):
+        return None
+    viewers = profile.get("viewers")
+    if viewers is None and "viewers" not in profile:
+        return ("full", None) if viewer == profile.get("authorized_user") else None
+    grant = viewers.get(viewer) if isinstance(viewers, dict) else None
+    if grant == {"scope": "full"}:
+        return "full", None
+    if isinstance(grant, dict) and set(grant) == {"scope", "auth_segment_id"}:
+        segment = grant["auth_segment_id"]
+        if grant["scope"] == "segment" and isinstance(segment, str) and segment.strip():
+            return "segment", segment
+    return None
 
 
 def read_rows(session, query, params=None):
@@ -79,25 +122,35 @@ def read_rows(session, query, params=None):
         return session.sql(query, params=params).collect()
     except Exception:
         st.error("No se pudo consultar esta sección.")
-        return []
+        return None
 
 
-def show_descriptive(session, cut):
-    rows = read_rows(session, KPI_QUERY, [cut])
-    if len(rows) != 1:
+def show_descriptive(session, cut, scope):
+    kind, segment = scope
+    if kind == "full":
+        rows = read_rows(session, KPI_QUERY, [cut, PERIOD])
+        keys = KPIS
+    else:
+        rows = read_rows(session, SEGMENT_KPI_QUERY, [cut, PERIOD, segment])
+        keys = ("K03", "K04")
+    if not rows or len(rows) != 1:
         st.info("KPIs descriptivos no disponibles para este corte.")
-        return
+        return {}
     row = rows[0]
-    for start in (0, 3):
-        metrics = st.columns(3)
-        for card, key in zip(metrics, KPIS[start : start + 3]):
+    for start in range(0, len(keys), 3):
+        group = keys[start : start + 3]
+        for card, key in zip(st.columns(len(group)), group):
             value = row[key]
             card.metric(key, "Sin dato" if value is None else f"{value:.8f}")
+    return {key: row[key] for key in keys}
 
 
 def show_experimental(session, month):
     rows = read_rows(session, ORDINAL_QUERY, [month])
+    if rows is None:
+        return None
     summaries = {row["MODEL_TASK"]: {k.lower(): v for k, v in row.as_dict().items()} for row in rows}
+    displayed = {}
     tasks = (
         ("M1", "P1M", "m1-scoring-ordinal-cohort7-month11-v1", "M1 · Estimación del índice de ahorro"),
         ("M2", "ASSIGN", "m2-savings-ordinal-v1", "M2 · Segmentación de ahorro"),
@@ -122,15 +175,50 @@ def show_experimental(session, month):
             st.caption(f"{summary['model_version']} · {horizon}")
             st.caption(f"Publicada {summary['published_at']} · zona sin consignar")
             count = summary["row_count"]
+            displayed[task] = {
+                key: summary[key]
+                for key in ("model_version", "dataset_version", "input_cut", "axis_version",
+                            "horizon", "published_at", "row_count")
+            }
             st.write(f"{count:,} entidades".replace(",", " "))
             if task == "M1":
                 st.metric("Índice medio estimado", f"{summary['mean_num']:.6f}")
+                displayed[task]["mean_num"] = summary["mean_num"]
             else:
-                st.table([
+                segments = [
                     {"Segmento": label, "Entidades": summary[label.lower()],
                      "Participación": f"{summary[label.lower()] / count:.2%}"}
                     for label in ("INDEX_LOW", "INDEX_MID", "INDEX_HIGH")
-                ])
+                ]
+                st.table(segments)
+                for segment in segments:
+                    label = segment["Segmento"].lower()
+                    displayed[task][label] = segment["Entidades"]
+                    displayed[task][f"{label}_share"] = segment["Entidades"] / count
+    return displayed
+
+
+def selection_csv(cut, month, scope, kpis, predictions):
+    values = {
+        "cut_id": cut,
+        "period": PERIOD,
+        "scope": scope[0],
+        **kpis,
+    }
+    if scope[0] == "segment":
+        values.update(savings_month_from=11, savings_month_to=12)
+    if predictions is not None:
+        values.update(prediction_cohort=7, prediction_month=month)
+        for task in ("M1", "M2"):
+            summary = predictions.get(task)
+            values[f"{task}_status"] = "EXPERIMENTAL" if summary else "UNAVAILABLE"
+            if summary:
+                values.update({f"{task}_{key}": value for key, value in summary.items()})
+    output = StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=list(values))
+    writer.writeheader()
+    writer.writerow(values)
+    return output.getvalue()
 
 
 def show_alert(session):
@@ -150,22 +238,36 @@ def show_alert(session):
 def main():
     st.set_page_config(page_title="FinSight Cloud", layout="wide")
     st.title("FinSight Cloud")
-    if not viewer_has_access():
+    scope = viewer_scope()
+    if scope is None:
         st.warning("Acceso denegado.")
         st.stop()
 
     session = get_active_session()
     st.header("KPIs descriptivos")
     cut = st.selectbox("Corte BI", ("C1", "C2"), index=1)
-    show_descriptive(session, cut)
+    st.caption(f"Período {PERIOD} · " + ("Ámbito completo" if scope[0] == "full" else
+                                       "Segmento autorizado · meses 11–12"))
+    kpis = show_descriptive(session, cut, scope)
 
-    st.header("Publicaciones experimentales")
-    month = st.selectbox("Mes ordinal de la cohorte 7", (11, 10))
-    show_experimental(session, month)
+    month = None
+    predictions = None
+    if scope[0] == "full":
+        st.header("Publicaciones experimentales")
+        month = st.selectbox("Mes ordinal de la cohorte 7", (11, 10))
+        predictions = show_experimental(session, month)
 
-    st.header("Alerta de frescura")
-    st.caption("Escenario controlado F7")
-    show_alert(session)
+        st.header("Alerta de frescura")
+        st.caption("Escenario controlado F7")
+        show_alert(session)
+
+    if kpis and (scope[0] == "segment" or predictions is not None):
+        st.download_button(
+            "Descargar selección en CSV",
+            selection_csv(cut, month, scope, kpis, predictions),
+            f"finsight_{cut}.csv",
+            "text/csv",
+        )
 
 
 if __name__ == "__main__":
