@@ -45,6 +45,18 @@ Contrato lógico de salida de scoring y vista consumidora. Los tipos siguientes 
 
 Fuentes técnicas: [constraints de Snowflake](https://docs.snowflake.com/en/sql-reference/constraints-overview), [seguridad Streamlit](https://docs.snowflake.com/en/developer-guide/streamlit/object-management/security), [restricted caller’s rights](https://docs.snowflake.com/en/developer-guide/streamlit/features/restricted-callers-rights).
 
+## Puntos de revisión para I2 e I3
+
+La propuesta v0.1 sigue siendo lógica. Revisar el recorrido `entrada versionada → scoring → candidato → publicación → vista consumidora` con un caso de control X0, sin adaptar cada consumidor a un formato distinto.
+
+| Revisor | Decisión necesaria para ratificar | Evidencia esperada |
+|---|---|---|
+| I2 · productor y publicación | Invocación y retorno de scoring; objeto de entrada sin etiquetas; objetos candidato y publicado; identidad ejecutora; grano y esquema; serialización de huellas y publicación por un solo responsable. | Una salida candidata comprobable y un reenvío que conserva resultado y puntero; salida inválida retenida sin alterar lo publicado. |
+| I3 · consumo | Vista y columnas que leerá la app; unidades, zona horaria y horizonte; comportamiento ante corte incompatible o salida experimental; filtros aplicados antes de agregaciones y exportación. | El control X0 se consume desde la interfaz acordada; dos perfiles ven solo su ámbito. |
+| I1 · datos y scoring | Alinear claves y tipos entre dataset y scoring; conservar versiones y cortes; entregar a P2 solo features disponibles para inferencia. | El contrato distingue las entradas de scoring de las etiquetas y del protocolo de evaluación; [D1](../docs/informe/02_preparacion_temporal.md) documenta las decisiones temporales aún abiertas. |
+
+Para revisar **antes** de X0, basta acordar la interfaz y el esperado de cada control. El PR de ratificación debe dejar explícito qué se aprobó, qué falta verificar en cloud y quién lo verifica. No bloquear el acuerdo lógico por fechas de particiones aún desconocidas; no declarar resueltos los nombres físicos, permisos, runtime o evidencia X0 sin verificarlos.
+
 ## Ratificación
 
 - I1: pendiente
