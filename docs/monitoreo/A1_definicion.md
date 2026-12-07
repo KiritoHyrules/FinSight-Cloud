@@ -32,6 +32,8 @@ No son la misma y no se sustituyen.
 
 Un `published_at` nuevo **no** acredita datos recientes: republicar el mismo corte actualiza la primera métrica y deja la segunda igual. Presentar lo segundo como lo primero sería el error clásico de frescura, y el tablero no debe cometerlo.
 
+En el corte ordinal (`axis_version='ordinal-cohort-month/v1'`, `prediction_cohort`, `prediction_month`, `prediction_at=NULL`) la **antigüedad real del dato de origen se declara `no disponible`**: el contrato abstrae las fechas calendario y no permite calcularla. La frescura de publicación y de evaluación se normaliza a `TIMESTAMP_NTZ` en UTC antes de cualquier `DATEDIFF`, de modo que el reloj operativo de auditoría no se confunde con el eje ordinal (`cohort`, `month`).
+
 ## Acceso: denegado no es indebido
 
 | Concepto | Qué es | Cómo se mide | Qué implica |

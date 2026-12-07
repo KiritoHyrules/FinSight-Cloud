@@ -14,9 +14,9 @@ ni error: no hay etiquetas maduras acreditadas fuera de la ventana reservada, as
 
 | Señal | Umbral | Acción esperada |
 |---|---|---|
-| Frescura de la publicación vigente | antigüedad > **1440 min** (24 h) | alerta de publicación obsoleta |
-| Cobertura de entidades elegibles | cobertura < **95 %** | alerta de cobertura insuficiente |
-| Deriva de distribución de segmentos | participación de un segmento **> 10 pp** respecto de su referencia | alerta de deriva de distribución |
+| Frescura de la publicación vigente | antigüedad > **1440 min** (24 h) | alerta de publicación obsoleta; responsable `I2` |
+| Cobertura de entidades elegibles | cobertura < **95 %** | alerta de cobertura insuficiente; responsable `I2` |
+| Deriva de distribución de segmentos | participación de un segmento **> 10 pp** respecto de su referencia | alerta de deriva de distribución; responsable `I2` |
 
 Referencias de **participación de segmento** acordadas para la comparación: **LOW `0.3492`**,
 **MID `0.3196`**, **HIGH `0.3312`**. Estos números son **participaciones de segmentos**
@@ -24,6 +24,20 @@ Referencias de **participación de segmento** acordadas para la comparación: **
 distribución—, **no** valores de `MAE` ni ninguna otra métrica de error. El umbral de
 deriva se interpreta como 10 puntos porcentuales (`0.10`) de diferencia en la participación
 de un segmento respecto de su referencia congelada.
+
+### Frescura de publicación vs antigüedad real de los datos
+
+No son la misma señal y no se sustituyen:
+
+- **Frescura de publicación (`A1`):** tiempo transcurrido desde `published_at` de la
+  publicación vigente en `EXAMEN_G9.DEV_I2` hasta `evaluated_at`. Es la señal que `A1`
+  evalúa y la que dio **57 min ≤ 1440 min** en la corrida real.
+- **Antigüedad real de los datos de origen: `no disponible`.** Bajo el corte ordinal
+  (`axis_version='ordinal-cohort-month/v1'`, `prediction_cohort=7`,
+  `prediction_month=11`, `prediction_at=NULL`), el contrato ordinal abstrae las fechas
+  calendario reales y no permite calcular la antigüedad calendárica del dato crudo. Por
+  tanto, `A1` acredita frescura de la **publicación**, no frescura del **dato de origen**;
+  un `published_at` nuevo no demuestra que la fuente sea reciente.
 
 ## Punto de conexión en el flujo de publicación
 
@@ -34,44 +48,148 @@ de un segmento respecto de su referencia congelada.
 - El disparo controlado del umbral (`A3`) y la verificación visual de la alerta son de
   `I3`; `I1` mantiene la definición de `A1`.
 
-## Señales sobre la publicación real M1 + M2 V1
+## Verificación real de A1 (2026-12-07, solo lectura)
 
-La corrida real del 2026-12-07 dejó vigentes M1 (86 516 filas) y M2 V1 (84 220 filas)
-bajo `EXPERIMENTAL_ORDINAL` (`axis_version='ordinal-cohort-month/v1'`, cohorte 7, mes 11).
-Las tres señales de `A1` se calcularon sobre esa publicación real, sin escribir en
-`DEV_I3` y sin consultar `V2` ni `period_9`.
+Una única consulta de solo lectura sobre
+`EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` y
+`EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT`, con la identidad individual de I2 (`R_DEV_I2`) /
+`WH_PC4` y un `SELECT` de contexto de identidad. Sin escritura, sin `V2`, sin `period_9`,
+sin `DEV_I1`/`DEV_I3`/PC3/PC4. La sesión se cerró al terminar para que `WH_PC4` se suspenda
+por `auto_suspend=60`.
 
-| Señal | Umbral | Observado | Estado esperado |
+- QID de la consulta de métricas: `01c8ea51…` (completo en el registro privado).
+- Publicación vigente: M1 (86 516 filas) y M2 V1 (84 220 filas) bajo
+  `EXPERIMENTAL_ORDINAL` (`axis_version='ordinal-cohort-month/v1'`, cohorte 7, mes 11),
+  `published_at=2026-12-07 08:24:38.466` (`TIMESTAMP_NTZ`), total 170 736 filas y 2 tareas.
+
+### Normalización temporal explícita
+
+Todos los cálculos de frescura de `A1`/`A2` normalizan tanto `published_at` como
+`evaluated_at` a **`TIMESTAMP_NTZ` en UTC** (sin offset de zona horaria) antes de evaluar
+`DATEDIFF('minute', published_at, evaluated_at)`: `2026-12-07 08:24:38.466000` →
+`2026-12-07 09:21:38.466000` = **57 min**. La normalización evita distorsiones entre la
+zona de sesión de Snowflake (`-08:00`), la hora local (`-05:00`) y UTC, y separa
+estrictamente este reloj operativo de auditoría del eje ordinal (`cohort`, `month`), que no
+representa instantes calendáricos.
+
+| Señal | Umbral | Observado | Estado |
 |---|---|---|---|
-| Frescura | antigüedad > 1440 min | 5 min al momento de la verificación (`published_at=2026-12-07 08:24:38.466`, `TIMESTAMP_NTZ`) | sin alerta |
-| Cobertura M1 | cobertura < 95 % | 86 516 / 88 113 = **0.981876** (98.19 %) | sin alerta |
-| Cobertura M2 | cobertura < 95 % | 84 220 / 88 113 = **0.955818** (95.58 %) | sin alerta; margen estrecho |
-| Deriva `INDEX_LOW` | > 10 pp vs 0.3492 | 0.349181; diferencia 0.000019 (0.0019 pp) | sin alerta |
-| Deriva `INDEX_MID` | > 10 pp vs 0.3196 | 0.319592; diferencia 0.000008 (0.0008 pp) | sin alerta |
-| Deriva `INDEX_HIGH` | > 10 pp vs 0.3312 | 0.331228; diferencia 0.000028 (0.0028 pp) | sin alerta |
+| Frescura de publicación M1 | antigüedad > 1440 min | **57 min** al momento de la consulta (`published_at` vs `evaluated_at` en UTC) | sin alerta |
+| Frescura de publicación M2 | antigüedad > 1440 min | **57 min** | sin alerta |
+| Antigüedad real del dato de origen | — | **no disponible** bajo el corte ordinal | no evaluable |
+| Cobertura M1 (publicado / elegible M1) | < 95 % | **86 516 / 86 516 = 100.0000 %** | sin alerta |
+| Cobertura M2 (publicado / elegible expected) | < 95 % | **84 220 / 88 113 = 95.5818 %** | sin alerta; margen estrecho |
+| Publicación M2 sobre publicadas | < 95 % | **84 220 / 84 220 = 100.0000 %** (0 duplicados de entidad) | sin alerta |
+| Deriva `INDEX_LOW` | > 10 pp vs 0.3492 | 0.349181; delta −0.000019 (**0.0019 pp**); \|delta\| < 0.0001 | sin alerta |
+| Deriva `INDEX_MID` | > 10 pp vs 0.3196 | 0.319592; delta −0.000008 (**0.0008 pp**); \|delta\| < 0.0001 | sin alerta |
+| Deriva `INDEX_HIGH` | > 10 pp vs 0.3312 | 0.331228; delta +0.000028 (**0.0028 pp**); \|delta\| < 0.0001 | sin alerta |
 
-El denominador de cobertura es `EXPECTED_COHORT_ENTITIES=88 113` de
-`V_M2_SAVINGS_METADATA_V1` para la cohorte 7. No se mide error predictivo: siguen sin
-existir etiquetas maduras acreditadas fuera de la ventana reservada. QID de la
-verificación A1: `01c8ea1d…`.
+Precisión de denominadores: el **88 113** es la población esperada de la cohorte 7 para
+**M2** (`EXPECTED_COHORT_ENTITIES` de `V_M2_SAVINGS_METADATA_V1`). La cobertura de **M1**
+se mide contra su propia población elegible (86 516), no contra el denominador de M2; por
+eso M1 queda en 100 %. No se mide error predictivo: siguen sin existir etiquetas maduras
+acreditadas fuera de la ventana reservada.
+
+### Alcance de la comparación de deriva
+
+La comparación de participaciones de segmento de `M2 V1` (`INDEX_LOW = 0.349181` vs
+`0.3492`, `INDEX_MID = 0.319592` vs `0.3196`, `INDEX_HIGH = 0.331228` vs `0.3312`,
+`|delta| <= 0.0028 pp`) evalúa la publicación real sobre **la misma cohorte congelada de
+validación (`cohorte 7`, ventana `meses 9–11`)** frente a su propia referencia congelada.
+Por tanto, acredita **reproducibilidad y ausencia de corrupción o sesgo de asignación en la
+publicación**, pero **no constituye una medición de deriva poblacional inter-cohorte ni de
+degradación temporal futura**: eso requerirá nuevas cohortes maduras y no se declara aquí.
+
+## Guardas de integridad y de acceso indebido efectivo
+
+Además de las tres señales monitoreadas, la corrida real se apoya en guardas verificadas
+que no son métricas de desempeño.
+
+### Guardas de integridad
+
+- **Unicidad de la clave lógica ordinal:** `0` duplicados en `170 736` filas.
+- **Nulos indebidos:** `0` (`entity_key`, `input_hash`, `payload_hash`, `operation_id` e
+  identidad ordinal). Presencia no nula **no** acredita recomposición del hash.
+- **Recomposición de `payload_hash`: parcial / no ejecutada.** La corrida no recalculó el
+  hash canónico de una fila publicada ni lo comparó contra el almacenado; el procedimiento
+  de publicación incluye esa guarda, pero no se reejecutó aquí. No se declara cobertura total.
+- **`prediction_at IS NULL` obligatorio** en `EXPERIMENTAL_ORDINAL`.
+- **Conciliación exacta entrada–salida:** `86 516` filas en `M1` y `84 220` en `M2 V1`.
+- **Inmutabilidad trazada:** `input_hash` y `config_hash` congelados por publicación.
+
+### Guardas contra acceso indebido efectivo
+
+- Lectura desde vistas **`SECURE`** en `EXAMEN_G9.DEV_I1`.
+- Exposición gobernada únicamente por el **puntero activo** (`O2_CONTINUITY_POINTER`) en
+  `V_O2_PUBLISHED_CONTROL` y `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL`.
+- Aislamiento efectivo de `V_O2_PUBLISHED_OPERATIVE` (`0` filas y sin `GRANT SELECT` a
+  `R_AUDITOR`).
+- Denegación efectiva (`RBAC`) para `R_AUDITOR` sobre `V_O2_PUBLICATION_HISTORY`,
+  `V_O2_CANDIDATO_CANONICO` y las tablas base de `DEV_I2`.
+- `R_AUDITOR` **sí** conserva `SELECT` sobre `V_M2_SAVINGS_INPUT_V2` y su metadata: es el
+  rol de la evaluación reservada. El rol excluido de `V2` y `period_9` es **`R_DEV_I2`**.
+
+## A2/F7 · prueba controlada de antigüedad y payload para la demo con I3
+
+- Condición normal: la publicación real tiene 57 min de antigüedad (`<= 1440`), por lo que
+  **no** dispara alerta.
+- Prueba controlada: `I3` ya verificó la alerta de **frescura > 1440 min** usando
+  **1 500 min** y la dejó **persistida** en `DEV_I3.A2_MONITOR_ALERTS`. El estado
+  persistido y su ID/QID los registra `I3` en `B5`; `I2` es el **responsable** de la
+  acción. Es un caso controlado aislado, no una señal de la publicación real.
+- Payload estructurado listo para consumir en `DEV_I3` / demo visual `A3`:
+
+```json
+{
+  "signal": "freshness",
+  "model_task": "M1|M2|X0",
+  "run_id": "<run_id de la publicación evaluada>",
+  "publication_id": "<uuid vigente>",
+  "observed_value": "<minutos o porcentaje>",
+  "threshold": "<=1440 min | >=95% | <=10 pp",
+  "breached": true,
+  "responsible": "I2",
+  "action": "marcar obsoleta | bloquear promoción | reportar deriva",
+  "evaluated_at": "<UTC>",
+  "evidence_qid": "<prefijo de QID>"
+}
+```
+
+`I2` entrega este contrato de campos; `I3` es quien escribe y demuestra la alerta en su
+esquema. No se agregaron servicios ni tareas programadas.
+
+## Primera falla y reintento
+
+El primer intento de la consulta de métricas falló en compilación por usar `rows` como
+nombre de CTE (palabra reservada de Snowflake): QID `01c8ea51…a93a`, sin lectura de datos.
+Se renombró la CTE y el reintento devolvió las métricas de la tabla anterior (`01c8ea51…`).
+El fallo queda registrado; no se reintentó ninguna publicación ni prueba F4/F5/F9.
 
 ## Estado y límites
 
-- **Estado:** `PARTIAL`. El contrato de métrica, los umbrales, el aislamiento del sumidero
-  y las señales sobre la publicación real quedan registrados por `I2`; la ejecución remota
-  de la alerta en `DEV_I3.A2_MONITOR_ALERTS` no se ejecutó aquí para respetar la
-  restricción de no tocar `DEV_I3`. No se declara `F7` como cerrado.
+- **A1:** `PASS` sobre la corrida real M1 + M2 V1 (frescura, cobertura y deriva de
+  segmentos calculadas con denominadores independientes).
+- **Límites de interpretación:** la frescura acreditada es la de **publicación**; la
+  antigüedad real del dato de origen queda **`no disponible`** bajo el corte ordinal. La
+  deriva de segmentos se mide sobre la cohorte congelada 7, así que acredita
+  reproducibilidad de la publicación, no deriva poblacional inter-cohorte ni degradación
+  temporal futura.
+- **A2:** `PARTIAL`/listo. Contrato de métrica, condición normal y payload quedan
+  registrados por `I2`; la alerta controlada (1 500 min) ya está persistida por `I3` en
+  `DEV_I3.A2_MONITOR_ALERTS`. `I2` no escribe en `DEV_I3`.
+- **F7:** no se declara cerrado aquí; falta que `I3` registre el observado/esperado, el ID y
+  la acción en `B5` como cierre de `A3`.
 - **Aislamiento verificado en la corrida real:** `V_O2_PUBLISHED_OPERATIVE` en 0 filas;
   `V_O2_PUBLISHED_CONTROL` con únicamente `X0` (`14724a1a…`); M1 y M2 vigentes en
-  `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` con 170 736 filas; verificación final `PASS` ·
-  QID `01c8ea1d…`.
-- **Pendiente de coordinación:** `I3` ejecuta el caso controlado en
-  `DEV_I3.A2_MONITOR_ALERTS` y registra observado/esperado e ID en `B5`; `I1` consolida la
-  definición y la evidencia en `B5`/`B7`.
+  `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` con 170 736 filas.
+- **Sin consultas posteriores:** finalizada la consulta de A1 se cerró la conexión; no se
+  enviaron consultas adicionales para no impedir la suspensión de `WH_PC4`.
 
 ## Referencias
 
-- Definición de monitoreo de `I1` (A1): `docs/monitoreo/A1_definicion.md` (PR #3).
+- Definición de monitoreo de `I1` (A1): `docs/monitoreo/A1_definicion.md`.
 - Valores de referencia por segmento: `docs/matrices/B3_comparacion_modelos.csv`
   (consolidado por `I1`, con aporte de `I3` para M2).
-- Evidencia de publicación y aislamiento: `docs/evidencias/O2_aceptacion_I2.md`.
+- Evidencia de publicación, aislamiento y reconciliación X0:
+  `docs/evidencias/O2_aceptacion_I2.md`.
+- Manifiesto gobernado de la corrida real: `docs/evidencias/MANIFIESTO_GOBERNADO_P2.md`.
