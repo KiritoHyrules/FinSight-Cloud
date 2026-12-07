@@ -34,7 +34,12 @@ Los coeficientes se leen de `M1_ARTIFACTS` por `config_hash`, no se copian a man
 
 ## Salida
 
-Una fila por entidad y clave lógica, con los campos de `COMMON.md` v0.1:
+Una fila por entidad y clave lógica. **La forma de la salida depende de la ruta**, y esto importa para no declarar una compatibilidad que no existe:
+
+- **Ruta con fecha acreditada**: compatible con `COMMON.md` v0.1 tal como está ratificado.
+- **Ruta ordinal**: compatible con la **extensión ordinal del PR #7**, todavía no ratificada por ambos integrantes. En esa ruta `prediction_at` es `NULL` y la identidad del instante se expresa con `axis_version`, `prediction_cohort` y `prediction_month`.
+
+Es decir: la salida ordinal **no es directamente compatible con v0.1**. No se puede entregar a un consumidor de v0.1 sin declarar la extensión. Si I2 publica por la ruta de v0.1, solo puede usar la primera; si usa la segunda, el consumidor debe ser el experimental separado.
 
 | Campo | Valor para M1 |
 |---|---|
@@ -65,6 +70,24 @@ Una fila por entidad y clave lógica, con los campos de `COMMON.md` v0.1:
 3. No publicar con `use_status = 'OPERATIVE'`. El modelo perdió contra persistencia en validación y en la prueba reservada; publicarlo como operativo sería elegir un resultado peor que su referencia.
 4. La referencia de persistencia (`lag0`) tampoco se presenta como modelo operativo acreditado temporalmente: es la referencia de comparación del caso.
 5. Si la integridad de una fila falla (`payload_hash` no recompone), no se publica: se audita.
+
+## Proyección mínima para scoring (a coordinar con I2)
+
+Para que I2 pueda ejecutar scoring sin acceso amplio, la exposición se limita a dos objetos de solo lectura. Ninguno incluye etiquetas ni abre `period_9`.
+
+**Features.** `M1_FEATURES` ya tiene exactamente las columnas necesarias —`ID`, `PERIOD`, `PREDICTION_MONTH`, `SEGMENT`, `SAVINGS_LAG0`— y no contiene etiquetas: esas viven en `M1_LABELS`, que queda fuera de la exposición. La proyección mínima es `SELECT` sobre `M1_FEATURES` restringido por `PERIOD` y `PREDICTION_MONTH`, sin acceso a `M1_LABELS`, `M1_EVAL_*` ni a las tablas de evidencia.
+
+**Coeficientes.** Hoy se leen del JSON de `M1_ARTIFACTS`, que además contiene la configuración completa. Para no exponer eso, propongo una vista de solo lectura en `DEV_I1`:
+
+```
+V_M1_FROZEN_COEFFICIENTS (CONFIG_HASH, MODEL_VERSION, CODE_VERSION, DATASET_HASH, SLOPE, INTERCEPT)
+```
+
+construida sobre `M1_ARTIFACTS` por `CONFIG_HASH`, sin `ARTIFACT` ni notas. La despliega I1 como propietario del esquema; **I2 autoriza el `SELECT`** para el rol que ejecute el scoring, y no se otorga nada más.
+
+**Qué no se concede**: `M1_LABELS`, `M1_HOLDOUT_REPORTS`, `M1_CALL_EVIDENCE`, `M1_QUALITY` ni el JSON del artefacto. Tampoco se abre `period_9`: la prueba reservada ya se consumió y puntuarla otra vez sería reabrir una selección.
+
+Si I2 prefiere otra forma —por ejemplo, una función que devuelva los coeficientes por `config_hash`— alcanza con que el resultado sea el mismo par y que la huella se verifique antes de puntuar. No implemento yo su lado.
 
 ## Lo que este handoff no incluye
 

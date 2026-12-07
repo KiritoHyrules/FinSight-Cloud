@@ -5,11 +5,11 @@ C1.3,Corrección histórica y perfiles heredados,I3,O1/U2 F1/F6,PENDIENTE,,
 C2.1,Unidad/instante/horizonte/objetivo,I1,G1/D1/M1/M2,CON EVIDENCIA PARCIAL,,G1 v0.1 y docs/handoff/M1_scoring_handoff.md: unidad índice 0-5; horizonte P1M para M1 y ASSIGN para M2; instante ordinal, disponibilidad histórica no acreditada
 C2.2,"Datos versionados, calidad, fuentes, linaje",I1,D1 B2,CON EVIDENCIA,,B2 y manifiesto m1-liab-v1; gate-2 con 0 fallas; huella de contenido idéntica al manifiesto
 C2.3,Inclusión/exclusión temporal,I1,D1 F2,PENDIENTE,,F2 no ejecutada; no se aprueba por conteo de filas
-C2.4,Particiones temporales,I1,D1 F2/F3,CON EVIDENCIA,,Grilla ORDINAL_B congelada y evaluada; particiones ordinales, sin calendario
+C2.4,Particiones temporales,I1,D1 F2/F3,CON EVIDENCIA PARCIAL,,Grilla ORDINAL_B congelada y evaluada en cloud. Conserva la limitación temporal: la separación es por cohortes, no por calendario, y la disponibilidad histórica no está acreditada
 C3.1,M1 entrenado cloud,I1,M1,CON EVIDENCIA,,Ajuste y congelación en DEV_I1; artefacto m1-ols-m1-liab-v1-3d53685af1f9-m1-fit-2
 C3.2,M2 ajustado cloud y elección,I3,M2,PENDIENTE,,Interfaz desplegada; ajuste real pendiente del USAGE de esquema
-C3.3,Referencias equivalentes,I1,M1/M2 F3,CON EVIDENCIA,,Persistencia lag0 sobre la misma población y ventana en VALIDATION y TEST
-C3.4,"Métricas, cobertura, errores por segmento",I1,M1/M2 B3,CON EVIDENCIA,,B3 con 12 filas y docs/informe/03_comparacion_m1.md con cobertura y dos errores explicados
+C3.3,Referencias equivalentes,I1,M1/M2 F3,CON EVIDENCIA PARCIAL,,Persistencia lag0 comparable en VALIDATION y TEST de M1 sobre la misma población y ventana; el cumplimiento integral del indicador requiere además la referencia de M2
+C3.4,"Métricas, cobertura, errores por segmento",I1,M1/M2 B3,CON EVIDENCIA PARCIAL,,B3 con 12 filas de M1 y docs/informe/03_comparacion_m1.md con cobertura y dos errores explicados; falta la parte de M2 para acreditar el indicador completo
 C3.5,Decisiones de uso verificables,I3,M1/M2/U2 B6,PENDIENTE,,
 C4.1,"Inferencia versionada, reenvío e integral",I2,P2 F4/F9,PENDIENTE,,
 C4.2,Bloqueo y recuperación,I2,P2/U2 F5,PENDIENTE,,
