@@ -1,0 +1,6 @@
+name: finsight-u1-smoke
+channels:
+  - snowflake
+dependencies:
+  - streamlit=1.52.2
+  - snowflake-snowpark-python
