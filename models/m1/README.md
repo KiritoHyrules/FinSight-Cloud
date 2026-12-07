@@ -1,8 +1,13 @@
 # m1
 
 I1 · M1/F3. Predicción cuantitativa del índice de ahorro del siguiente paso de negocio.
-**Sin entrenamiento definitivo:** el ajuste corre en Snowflake cuando el protocolo quede
-ratificado y exista autorización de carga y cómputo.
+
+**Ejecutado el 2026‑12‑07** en `EXAMEN_G9.DEV_I1` con la autorización
+`GH-ISSUE-4 / AUTH-I2-DEV_I1-20261206`. El ajuste corrió sobre `ORDINAL_B` y el criterio
+declarado de antemano **no se cumplió**: MAE 0.31036 del modelo contra 0.28446 de
+persistencia en VALIDATION. El artefacto queda `EXPERIMENTAL_BASELINE_PREFERRED`, sin
+congelar y con la prueba reservada sellada. El resultado completo está en
+`docs/informe/02_preparacion_temporal.md` §2.14.
 
 ## Dos regímenes, nunca mezclados
 

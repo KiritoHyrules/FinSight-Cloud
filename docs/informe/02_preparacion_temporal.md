@@ -195,7 +195,7 @@ cohortes 7–9. Esto se comunica a I3 explícitamente (§2.10).
 El régimen B no se declara cerrado ni se simula. Se documenta como no acreditado. Los
 resultados de A se etiquetan `EXPERIMENTAL` en el artefacto y en B3.
 
-## 2.8 Estructura física prevista (etiquetas separadas)
+## 2.8 Estructura física construida (etiquetas separadas)
 
 | Objeto (DEV_I1) | Contenido | Uso |
 |---|---|---|
@@ -333,17 +333,64 @@ contra persistencia; no se presentan como predicción operativa actual ni como e
 generalización temporal. `DATE_VERIFIED` se rechaza en el motor mientras no existan fechas
 verificables.
 
-## 2.13 Qué falta para cerrar D1
+## 2.13 Estado de ejecución y bloqueos restantes
 
-1. Autorización de ingesta persistente en `EXAMEN_G9.DEV_I1` por I2, con alcance y tamaño
-   (Issue #4). Sin ella no se ejecuta carga ni cómputo.
-2. Ratificación del protocolo **A‑ordinal, variante B** (§2.4.1) como etiqueta de alcance, y
-   aceptación explícita de que el régimen con fechas no es acreditable con estas fuentes.
-3. Representación de instantes ordinales en `COMMON.md`, junto con I2 e I3. **No** se
+La ingesta y el cómputo **ya se ejecutaron** en `EXAMEN_G9.DEV_I1` con la autorización
+`GH-ISSUE-4 / AUTH-I2-DEV_I1-20261206` de I2, bajo `WH_PC4` con auto-suspend. Lo que
+falta no es permiso de ejecución:
+
+1. **Ratificación de G1 por I3** (PR #1, revisión de I2 emitida como comentario, sin
+   aprobación de I3). El contrato sigue en DRAFT.
+2. **Representación de instantes ordinales en `COMMON.md`**, junto con I2 e I3. No se
    introducen fechas UTC ficticias para satisfacer el contrato.
-4. Que la salida experimental retrospectiva no se confunda con predicción operativa: el
-   `use_status` viaja en el artefacto y en la respuesta de scoring.
+3. **Pre-registro del siguiente modelo**, si se intenta uno mejor: ver §2.14.
 
-**Puerta a M1:** G1 ratificado, protocolo congelado, prueba reservada separada y
-autorización de carga/cómputo. Con eso, M1 se ejecuta en Snowflake sin nueva aprobación
-general, reportando `EXPERIMENTAL`.
+No se tocó `PC3_G9`, `PC3_E` ni `PC4_G9_R20261206T160021`. Ningún objeto de M1 sale de
+`DEV_I1`.
+
+## 2.14 Resultado experimental de M1 (ejecutado)
+
+Ejecución real, no simulada. `ORDINAL_B`, una sola característica (`SAVINGS_LAG0`).
+
+| Etapa | Resultado observado |
+|---|---|
+| Carga `COPY INTO` | 8 876 560 filas; manifiesto 8 876 560 |
+| Puerta de calidad | **0 fallos**: filas, grano, entidades (790 580), nulos, meses, período y huella de contenido (`SUM` 27 878 375.5445; 286 679 ceros; 781 206 filas del mes 12) |
+| Construcción | 8 095 354 filas de features, 8 182 016 de etiquetas |
+| Ajuste | TRAIN 4 441 784 · VALIDATION 86 194 · **TEST 0**: `M1_FIT_INPUT` no ve la prueba |
+| Coeficientes | pendiente 0.9011248; intercepto 0.3252298 |
+| `config_hash` | `3d53685af1f9644e34b39f649d0f89dd93e7dcb8e6e04d82f3cc9a22fe726433` |
+
+Los conteos de TRAIN y VALIDATION coinciden **exactamente** con los medidos en §2.4.1 con
+código independiente, lo que confirma que la selección por cohorte del SQL y la del
+protocolo en Python son la misma población.
+
+| Fase VALIDATION | N | MAE modelo | MAE persistencia |
+|---|---|---|---|
+| Global | 86 194 | **0.31036** | **0.28446** |
+| `POSITIVE_SAVINGS` | 83 694 | 0.30882 | 0.29146 |
+| `ZERO_SAVINGS` | 2 500 | 0.36205 | 0.05037 |
+
+**Resultado: `EXPERIMENTAL_BASELINE_PREFERRED`.** El criterio declarado en §2.12 antes de
+mirar nada no se cumplió: persistencia gana en el agregado y gana por mucho en el segmento
+de ahorro cero. El modelo univariado comprime hacia la media (intercepto 0.325), de modo
+que a una entidad con ahorro 0 le predice 0.33 cuando casi siempre sigue en ~0.
+
+Consecuencia, aplicada y no negociada después de ver el número:
+
+- **La prueba reservada no se abrió.** `M1_HOLDOUT_EVALS` quedó vacía.
+- **No se congeló** el artefacto: `M1_FREEZE` quedó vacía.
+- No se reajustó contra TEST ni se cambiaron características después de ver VALIDATION.
+
+Trazabilidad: 7 ejecuciones registradas en `M1_RUNS` con **un solo `config_hash`** y
+coeficientes idénticos. Las seis primeras fueron repeticiones de recuperación por defectos
+del cliente CLI (detallados en el PR), no variantes del experimento; una sola
+(`480791d8-ebfa-4096-b439-1822fc9a85d6`, `CALL_QUERY_ID`
+`01c8e79a-0001-e760-0001-825e00354fc6`) tiene además la evidencia del CALL en
+`M1_CALL_EVIDENCE`. Se conservan todas: la tabla de evidencia es de sólo inserción.
+
+**Lo que este resultado NO dice.** No dice que no se pueda predecir el ahorro: dice que
+*esta* proyección univariada no le gana a persistencia. Mejorar el modelo es legítimo, pero
+cualquier característica o familia nueva debe **pre-registrarse antes** de volver a tocar
+VALIDATION; elegir el modelo mirando VALIDATION y reportarlo como si fuera a priori sería el
+mismo error que abrir la prueba dos veces.

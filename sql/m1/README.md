@@ -1,7 +1,9 @@
 # sql/m1
 
-DDL y procedimientos de M1. **Nada de esto se ejecutó todavía**: la carga persistente en
-`EXAMEN_G9.DEV_I1` espera la autorización de I2 (Issue #4).
+DDL y procedimientos de M1. **Ejecutado el 2026‑12‑07** en `EXAMEN_G9.DEV_I1` bajo la
+autorización `GH-ISSUE-4 / AUTH-I2-DEV_I1-20261206`: carga verificada, puerta de calidad en
+verde y ajuste `ORDINAL_B`. El resultado fue `EXPERIMENTAL_BASELINE_PREFERRED`, así que
+`M1_FREEZE` y `M1_HOLDOUT_EVALS` siguen vacías: la prueba reservada nunca se abrió.
 
 ## Orden estricto
 
