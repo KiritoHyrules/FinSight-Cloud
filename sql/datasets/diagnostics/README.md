@@ -1,5 +1,11 @@
 # D1 remote diagnostic (read-only)
 
+## Dos cosas distintas que este paquete no debe confundir
+
+**1. El diagnóstico histórico ejecutado (acreditado).** El inventario de solo lectura sobre las vistas PIT autorizadas, los cortes accesibles y el extracto recuperado se ejecutó con la identidad de I1 y produjo la evidencia que está en `docs/informe/02_preparacion_temporal.md` (§2.2 a §2.10) y en `docs/matrices/B2_disponibilidad_temporal.csv`. Ese diagnóstico estableció lo que sí se puede afirmar: hay un solo instante de predicción acreditado en la vista heredada, no hay `mature_at`, no hay tres ventanas cronológicas independientes, y el caso testigo muestra el corte anterior excluyendo la corrección tardía y el posterior recuperándola. **F2 queda PARTIAL**: dos instantáneas sobre una corrección real no constituyen la acreditación completa.
+
+**2. El SQL genérico de este directorio (preparado, NO ejecutado).** `d1_preflight.sql` y sus cinco adaptadores no están ligados a objetos autorizados ni corridos en Snowflake. Sus resultados **no están acreditados** y no se usan como evidencia. Correrlo exige aprobación de I2, la copia privada con los adaptadores completos y un destino privado para la evidencia. Que el paquete exista no acredita nada por sí solo.
+
 **Prepared, not executed.** Do not run until I2 confirms free credits and validity, the role and warehouse, all authorized sources, and a private destination for evidence. Verify the input mappings with I2 before applying the queries. No schema creation, data changes, model training, or F2 acceptance is part of this package.
 
 ## Run once after approval
