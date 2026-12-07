@@ -1,6 +1,6 @@
 # Handoff M1 → I2: scoring con el artefacto congelado
 
-Objetivo: que I2 pueda ejecutar scoring y publicar el resultado **sin reentrenar, sin recalibrar y sin volver a abrir la prueba reservada**. Este documento define el contrato operativo; la implementación del scoring y de la publicación es de I2.
+Objetivo: que I2 ejecute scoring y publique el resultado **sin reentrenar, sin recalibrar y sin volver a abrir la prueba reservada**. La interfaz descrita acá ya está desplegada, verificada y autorizada: esto es el handoff efectivo, no una propuesta. Este documento define el contrato operativo; la implementación del scoring y de la publicación es de I2.
 
 ## Artefacto congelado
 
@@ -37,7 +37,7 @@ Los coeficientes se leen de `M1_ARTIFACTS` por `config_hash`, no se copian a man
 Una fila por entidad y clave lógica. **La forma de la salida depende de la ruta**, y esto importa para no declarar una compatibilidad que no existe:
 
 - **Ruta con fecha acreditada**: compatible con `COMMON.md` v0.1 tal como está ratificado.
-- **Ruta ordinal**: compatible con la **extensión ordinal del PR #7**, todavía no ratificada por ambos integrantes. En esa ruta `prediction_at` es `NULL` y la identidad del instante se expresa con `axis_version`, `prediction_cohort` y `prediction_month`.
+- **Ruta ordinal**: compatible con la **extensión ordinal ratificada e integrada en `main`** (`eec5dce`, PR #7). En esa ruta `prediction_at` es `NULL` y la identidad del instante se expresa con `axis_version`, `prediction_cohort` y `prediction_month`.
 
 Es decir: la salida ordinal **no es directamente compatible con v0.1**. No se puede entregar a un consumidor de v0.1 sin declarar la extensión. Si I2 publica por la ruta de v0.1, solo puede usar la primera; si usa la segunda, el consumidor debe ser el experimental separado.
 
@@ -75,7 +75,7 @@ Es decir: la salida ordinal **no es directamente compatible con v0.1**. No se pu
 
 ## Proyección mínima para scoring (a coordinar con I2)
 
-**No se otorga `SELECT` directo sobre `M1_FEATURES`.** Un `WHERE` escrito por el consumidor no es una frontera de autorización: la restricción tiene que vivir en el objeto que el consumidor puede leer. La interfaz está en `sql/m1/60_scoring_interface.sql`, en dos vistas `SECURE`, y **se despliega recién cuando I2 confirme la autorización y nombre el rol consumidor**.
+**No hay `SELECT` directo sobre `M1_FEATURES`.** Un `WHERE` escrito por el consumidor no es una frontera de autorización: la restricción vive en el objeto que el consumidor puede leer. La interfaz está **desplegada y verificada** en `EXAMEN_G9.DEV_I1`, en dos vistas `SECURE`, con la autorización de I2 registrada en Issue #4 y `SELECT` exclusivo otorgado al rol consumidor.
 
 **Features.** `V_M1_SCORING_INPUT` expone `ENTITY_KEY`, `COHORT_ID`, `RELATIVE_MONTH`, `SAVINGS_INDEX`, `SEGMENT` y `DATASET_VERSION`, al grano entidad × cohorte × mes. Las cohortes autorizadas están en una lista blanca —1 a 5 con meses 1–11 y cohorte 7 con mes 11—, así que `period_9` es inalcanzable por construcción, no por filtro del consumidor. La vista además falla cerrada si el manifiesto de `m1-liab-v1` no coincide con su hash: cero filas, no datos de otra versión. `SEGMENT` se incluye porque es una función determinista de `SAVINGS_INDEX` disponible al instante de predicción; dejarlo afuera obligaría al consumidor a reimplementar la regla con otra forma.
 
@@ -83,9 +83,9 @@ Es decir: la salida ordinal **no es directamente compatible con v0.1**. No se pu
 
 **Qué no se concede**: `M1_LABELS`, `M1_HOLDOUT_REPORTS`, `M1_CALL_EVIDENCE`, `M1_QUALITY` ni el JSON del artefacto. Tampoco se abre `period_9`: la prueba reservada ya se consumió y puntuarla otra vez sería reabrir una selección.
 
-**Reparto**: la vista la despliega I1 como propietario del esquema; I2 autoriza el `SELECT` para el rol que ejecute el scoring; I2 implementa su lado del scoring y de la publicación. Sin esa confirmación, las vistas no se crean.
+**Reparto**: la vista la desplegó I1 como propietario del esquema; I2 autorizó el `SELECT` para el rol que ejecuta el scoring y lo implementa de su lado, junto con la publicación. Las vistas existen y están en uso; no se crean de nuevo.
 
-**Validación previa, sin desplegar.** El cuerpo de `V_M1_SCORING_INPUT` se compiló con `EXPLAIN USING TEXT` y compila. La consulta de `V_M1_FROZEN_COEFFICIENTS` se ejecutó como lectura y devuelve **una sola fila** con `MODEL_VERSION m1-ols-m1-liab-v1-3d53685af1f9-m1-fit-2`, `CODE_VERSION m1-fit-2`, `SLOPE 0.9011248169137838` e `INTERCEPT 0.3252297923311551`. Es la prueba de que no elige otro run con el mismo `config_hash`. No se creó ningún objeto.
+**Verificación en cloud, ya ejecutada.** Estructura de 6 columnas en el orden previsto, `IS_SECURE = YES` en ambas vistas, cohortes 1–5 con 861 443 / 873 976 / 890 562 / 910 298 / 915 243 filas y cohorte 7 mes 11 con 86 516, `DUPLICATE_KEYS = 0`, `NULL_VALUES = 0`, `OUT_OF_SCOPE_ROWS = 0`, y `V_M1_FROZEN_COEFFICIENTS` devolviendo **una sola fila** con `m1-fit-2`, `slope 0.9011248169137838` e `intercept 0.3252297923311551`. La auditoría de grants muestra solo el `SELECT` del rol consumidor y el `OWNERSHIP` del propietario. Los identificadores completos de ejecución están en evidencia privada.
 
 ## Lo que este handoff no incluye
 
