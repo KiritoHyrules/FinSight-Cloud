@@ -7,15 +7,23 @@ personales. Entorno de publicación: `EXAMEN_G9.DEV_I2` sobre `WH_PC4`. QID comp
 
 ## Contrato de umbrales
 
+`A1` monitorea exclusivamente tres señales del flujo de publicación: **frescura**,
+**cobertura** y **deriva de distribución de segmentos**. No monitorea desempeño predictivo
+ni error: no hay etiquetas maduras acreditadas fuera de la ventana reservada, así que un
+`MAE` u otra métrica de error no forma parte de `A1`.
+
 | Señal | Umbral | Acción esperada |
 |---|---|---|
 | Frescura de la publicación vigente | antigüedad > **1440 min** (24 h) | alerta de publicación obsoleta |
 | Cobertura de entidades elegibles | cobertura < **95 %** | alerta de cobertura insuficiente |
-| Deriva de desempeño por segmento | MAE del segmento **> 10 pp** sobre su referencia | alerta de deriva de modelo |
+| Deriva de distribución de segmentos | participación de un segmento **> 10 pp** respecto de su referencia | alerta de deriva de distribución |
 
-Referencias de segmento acordadas para la comparación: **LOW `0.3492`**, **MID `0.3196`**,
-**HIGH `0.3312`**. El umbral de deriva se interpreta como 10 puntos porcentuales
-(`0.10`) por encima del valor de referencia del segmento.
+Referencias de **participación de segmento** acordadas para la comparación: **LOW `0.3492`**,
+**MID `0.3196`**, **HIGH `0.3312`**. Estos números son **participaciones de segmentos**
+—la proporción (`share`) del total de filas de salida que cae en cada tramo de la
+distribución—, **no** valores de `MAE` ni ninguna otra métrica de error. El umbral de
+deriva se interpreta como 10 puntos porcentuales (`0.10`) de diferencia en la participación
+de un segmento respecto de su referencia congelada.
 
 ## Punto de conexión en el flujo de publicación
 
