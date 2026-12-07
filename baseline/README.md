@@ -23,3 +23,18 @@ El [aporte de I1 a B1](../docs/matrices/contribuciones/I1/B1_continuidad.csv) re
 I1/I2 registran en B1 versión, corte, decisión de reutilización, archivo adaptado y verificación antes/después. Código heredado no promovido automáticamente: primero verificar autorización y sanitización. PC3 y PC4 cerradas; no modificar recursos heredados. Las cifras heredadas no son resultados del examen.
 
 Registrar B_C3 como referencia PC3, C1/C2 como cortes históricos PC4 y el puntero vigente consultado remotamente por separado. Usar `expected/R20261206T160021/oraculo_recompute_c0_c2.json` como antecedente corregido y recalcular independientemente con filtros reales. PC3_G9, PC3_E (si existe) y PC4 cerrada son solo lectura; nuevos objetos únicamente en espacios del examen autorizados por I2. El ZIP original se conserva por el equipo fuera de esta distribución; aquí está su extracción privada.
+
+## Verificación O1 de solo lectura (2026-12-06)
+
+Ejecutada con la identidad de desarrollo de I2 sobre `WH_PC4`; solo `SELECT`/`SHOW`/`DESCRIBE`, sin DML/DDL en PC4/PC3. QIDs y salidas completas en evidencia privada; este índice solo conserva el resumen sanitizado.
+
+- **Cortes y puntero:** `C0`, `C1`, `C2`; puntero vigente `C2` / `ATT_SUB_CRASH`, `LOCK_VERSION=3`. Publicaciones observadas en hora de sesión PST (UTC-8): `C0` 2026-11-22 22:17:17, `C1` 2026-11-29 14:27:31, `C2` 2026-11-29 14:27:36. `C2` tiene origen `C1`.
+- **Linaje:** `C0_MANIFEST` registra `B_C3 -> C0` clonado el 2026-11-29 13:15:43 PST, con 2964 filas de ahorro, 1425 digitales y 1002 de segmento. Es un evento de clonación distinto de la fecha de publicación de `C0`.
+- **Periodos:** solo `period_1` con `MONTH_NUMBER` 10, 11 y 12 en `V_FACT_AHORRO_SELECCION` y `V_FACT_DIGITAL_SELECCION`; el snapshot `C0` (origen `B_C3`) reproduce los mismos meses. No se observan periodos auténticos adicionales en lo legible. `PC3_G9` y `PC3_E` no son visibles para `R_DEV_I2`.
+- **Oráculo `C2`:** K01=1483; K02=12.411815097493037; K03=0.530488; K04=0.040956436237127046; K05=2.4133725296442687; K06=0.062500. Coincide con `V_PC4_KPI_CORTE` dentro de tolerancia flotante.
+- **Grano:** ahorro 1795 filas y 1795 claves `(CLIENTE_ID, PERIOD, MONTH_NUMBER, PRODUCT_CODE)`; digital 1426 filas y 1426 claves `(CLIENTE_ID, PERIOD, MONTH_NUMBER)`. K01 usa `DISTINCT` cliente/período/mes para evitar doble conteo por producto.
+- **Regresión PIT:** `V_PC4_PIT_EXAMEN` tiene 3591 filas para 495 clientes (máximo 12 filas/cliente, promedio 7.25) y repite target por fila/producto; `V_PC4_PIT_EXAMEN_V2` tiene 495 filas y 495 clientes, 492 targets no nulos y 489 con m10 positivo. Los 495 clientes difieren en ahorro entre V1 filtrado a `C1` y V2; 20 clientes cambian el target. V2 es la vista utilizable para el dataset del examen.
+- **Puente `C0 -> C1 -> C2`:** total 22273.4898 -> 22278.7771 -> 22279.2081; `m10` invariante; revisión histórica `m11=+0.431`; digital `+4.0`; reclasificación neta de segmento `0`.
+- **Artefactos:** `sql/continuidad/01_inventario_cortes.sql`, `02_oraculo_kpi_c2.sql`, `03_regresion_pit_v1_v2.sql` y `04_puente_explicativo.sql`. La contribución I2 a B1 está en `docs/matrices/contribuciones/I2/B1_continuidad.csv`.
+
+La referencia PC3 queda **PARTIAL** en B1: se contrasta por `C0_MANIFEST` y conteos, pero no hay lectura directa de `PC3_G9`/`PC3_E` con este rol.
