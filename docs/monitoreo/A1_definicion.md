@@ -53,3 +53,20 @@ El umbral del acceso indebido efectivo es **cero**, y se verifica con una prueba
 ## Lo que A1 no mide
 
 No mide el MAE de M1 fuera de la ventana reservada. No hay etiquetas maduras acreditadas después de esa ventana, así que monitorear desempeño sería inventar evidencia. M1 quedó `EXPERIMENTAL_BASELINE_PREFERRED`; se monitorea el flujo que publica, que es lo que se puede probar hoy.
+
+## Definición única y evidencia de implementación
+
+Este documento es el **contrato canónico** de A1. Los criterios no se reducen: cobertura con denominador independiente de lo publicado, antigüedad de publicación **y** antigüedad real de los datos como métricas distintas, integridad, tipo de resultado y acceso indebido efectivo.
+
+`docs/evidencias/A1_A2_monitoreo_I2.md` es la **evidencia de implementación** de I2, no un contrato paralelo. Donde la implementación todavía no cubre un criterio, se registra como pendiente y no se compensa bajando el criterio. Estado a esta fecha:
+
+| Criterio del contrato | Implementación | Estado |
+|---|---|---|
+| Cobertura con denominador independiente | 84 220 / 88 113 en la corrida real | cumplido |
+| Antigüedad de publicación | `published_at` contra el instante de consulta | cumplido, con normalización de tipos pendiente en el README |
+| Antigüedad real de los datos | no disponible para el corte ordinal; declarado como limitación | pendiente por diseño, no por omisión |
+| Integridad: `payload_hash` recomputado y duplicados | duplicados verificados; recomposición no acreditada | **parcial** |
+| Tipo de resultado | revisto en el manifiesto | cumplido |
+| Acceso indebido efectivo | verificación por rol en las vistas | parcial hasta la comprobación de I3 |
+
+Mientras una fila diga «parcial» o «pendiente», A1 no se declara completo.
