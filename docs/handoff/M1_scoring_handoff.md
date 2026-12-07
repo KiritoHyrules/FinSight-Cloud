@@ -83,6 +83,8 @@ Es decir: la salida ordinal **no es directamente compatible con v0.1**. No se pu
 
 **Reparto**: la vista la despliega I1 como propietario del esquema; I2 autoriza el `SELECT` para el rol que ejecute el scoring; I2 implementa su lado del scoring y de la publicación. Sin esa confirmación, las vistas no se crean.
 
+**Validación previa, sin desplegar.** El cuerpo de `V_M1_SCORING_INPUT` se compiló con `EXPLAIN USING TEXT` y compila. La consulta de `V_M1_FROZEN_COEFFICIENTS` se ejecutó como lectura y devuelve **una sola fila** con `MODEL_VERSION m1-ols-m1-liab-v1-3d53685af1f9-m1-fit-2`, `CODE_VERSION m1-fit-2`, `SLOPE 0.9011248169137838` e `INTERCEPT 0.3252297923311551`. Es la prueba de que no elige otro run con el mismo `config_hash`. No se creó ningún objeto.
+
 ## Lo que este handoff no incluye
 
 No incluye una nueva evaluación, ni features nuevas, ni un segundo ajuste. TEST quedó consumido una sola vez y no vuelve a abrirse para selección. Si hace falta una métrica fuera de la ventana reservada, requiere etiquetas maduras acreditadas, que hoy no existen.
