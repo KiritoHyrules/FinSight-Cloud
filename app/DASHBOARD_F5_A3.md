@@ -58,18 +58,132 @@ y su validación en consultas, totales y exportaciones. F8 requiere dos trazas
 del participante en B6. El tablero actual admite una sola identidad y presenta
 los KPI descriptivos globales.
 
-## Control de ámbitos y exportación pendientes de despliegue
+## Cierre posterior al PR #30
 
-Configurar en el JSON privado un objeto `viewers` con las identidades exactas
-confirmadas por I2. Cada identidad debe tener `{"scope": "full"}` o
-`{"scope": "segment", "auth_segment_id": "<clave gobernada>"}`.
-El campo anterior `authorized_user` se acepta solo cuando `viewers` está ausente.
-La consulta restringida liga corte, período y clave de ámbito antes de agregar
-el detalle protegido. Su pantalla y CSV incluyen K03/K04 de los meses 11–12.
-Las publicaciones ordinales y la alerta se consultan en el ámbito completo.
+El 7 de diciembre a las 18:48 UTC se verificaron en el paquete live los
+archivos de la revisión `210a05f` y del JSON privado con tres viewers. Esta
+verificación cubre los archivos desplegados. F6 exige además dos sesiones
+reales y resultados de la ACL efectiva. Un viewer completo adicional
+participó en F8 y su evidencia está registrada en B5 y B6.
 
-Para F8, usar el perfil de ámbito completo y ejecutar C1 y C2 con cohorte 7,
-mes 11. Descargar el CSV en cada selección y asociarlo a la decisión de B6.
-El CSV usa los agregados de la pantalla e incluye corte, período y metadatos
-de los modelos disponibles. Validar el acceso del participante y el rol
-efectivo del propietario de la app al desplegar la nueva versión.
+La revisión de cierre requiere `viewers` en el archivo privado. Cada viewer
+completo necesita `{"scope": "full", "auth_segment_ids": ["<clave de U>",
+"<clave de V>"]}`. El restringido necesita `{"scope": "segment",
+"auth_segment_id": "<clave de U>"}`. Las claves son las que devuelve
+`AUTH_SEGMENT_ID` en las vistas gobernadas. U y V son etiquetas de los
+ámbitos acordados. El CSV restringido incluye `auth_segment_id` y los límites
+de meses. En la pantalla, «Explorar detalle de ahorro de K03 y K04» muestra por
+mes el recuento y la suma del índice por producto, con corte, período y claves
+de ámbito ligados en SQL.
+
+- **F1.** En C1 y C2, verificar que la ACL del propietario cubre U+V en ahorro
+  y digital para `period_1`. Comparar los seis valores del perfil completo
+  con la vista ACL del mismo ámbito. Conciliar K03/K04 contra el oráculo
+  independiente en cada población con tolerancia absoluta `1e-6`. Para cada
+  mes 11 y 12, sumar el detalle de productos y comparar filas y suma con
+  `V_AG_AHORRO_CORTE_ACL`. Conservar pantalla y CSV del mismo corte y perfil.
+- **F6.** Abrir el perfil completo y el restringido en sesiones independientes.
+  En ambos cortes, conciliar pantalla, detalle y CSV. Para el restringido,
+  verificar la exportación con la clave de U, la exclusión de V y la
+  indisponibilidad de publicaciones y alerta reservadas al perfil completo.
+- **F5.** La verificación de solo lectura del 7 de diciembre confirmó dos
+  publicaciones en mes ordinal 11 y cero en mes 10. Con C2 fijo, observar
+  11 → 10 → 11 en Snowsight, luego comprobar la versión que reaparece y el
+  descriptivo intacto durante la restauración aislada coordinada por I2.
+- **F7.** El caso controlado obtuvo `PASS` en Snowflake. La lectura posterior
+  confirmó la alerta persistida de 1500 frente a 1440 minutos y su acción
+  con responsable I2. B5 recoge la confirmación visual del participante
+  en el tablero.
+
+El diagnóstico posterior al PR #30 encontró cero ámbitos visibles para el
+rol propietario en los cortes C1/C2. El rol BI sí mostró dos claves físicas
+estables en ambos cortes. I2 confirmó su correspondencia con U y V en
+el mapeo privado. El paquete de cierre contiene las claves confirmadas.
+Sigue pendiente una fuente gobernada que devuelva esas filas al propietario.
+Las consultas y QID se registraron en evidencia restringida bajo
+`FIN-I3-U2-ACL-` y `FIN-I3-U2-VERIFY-`.
+
+En el reintento de solo lectura con las dos claves observadas, el rol BI
+obtuvo K03/K04 dentro de `1e-6` en C1 y C2, para el par y para cada clave
+por separado. El detalle por producto concilió en cardinalidad y suma con
+el agregado autorizado para los meses 11 y 12 de ambos cortes y claves.
+Los seis KPI de la versión anterior, tomados conjuntamente, difirieron
+de la referencia ACL en ambos cortes. Para el mismo par de claves, la
+consulta devolvió cero filas en C1 y C2 bajo `R_AUDITOR` y una fila por
+corte bajo `R_BI_ANALYST`. El resultado se conserva bajo
+`FIN-I3-U2-KEYS-`. La prueba posterior `FIN-I3-U2-SOURCE-CHECK` confirmó
+que el propietario puede consultar las dos vistas de detalle, con cero filas.
+Quedan pendientes la lectura gobernada del propietario, el despliegue del
+paquete de cierre y la comprobación de pantalla y CSV en las dos sesiones.
+
+## Activación live del cierre U2
+
+I2 habilitó la lectura gobernada de U+V para `R_AUDITOR`. El 7 de diciembre de
+2026 a las 19:52:29 UTC se activó y verificó la revisión `cb5c889` con los tres
+viewers acordados. Se respaldaron los dos archivos anteriores y se verificaron
+los bytes del código y del JSON recuperados del paquete live.
+
+En `WH_PC4`, con `R_AUDITOR` y roles secundarios desactivados, C1/C2 devolvieron
+un agregado por corte y perfil. K03 y K04 coincidieron con el oráculo
+independiente dentro de `1e-6` tanto para U+V como para U. El detalle por
+producto concilió en número de filas y suma con el agregado mensual en los
+meses 11 y 12 de ambos cortes y perfiles. También se confirmaron las dos
+publicaciones del mes ordinal 11, cero publicaciones en el mes 10 y la
+alerta F7 persistida con 1500 min, umbral de 1440 min, acción y responsable I2.
+
+El primer intento de preflight se detuvo al compilar un alias reservado
+en la consulta comparativa del agregado mensual. El reintento con el alias
+corregido completó la validación y el despliegue. Las ejecuciones y sus QID
+constan en el historial restringido bajo `FIN-I3-U2-LIVE-`.
+
+I2 recibió el aviso para iniciar la sesión restringida. La matriz B5
+conserva las verificaciones por perfil y la evidencia de F5.
+
+## Sesión restringida verificada
+
+La sesión restringida de I2 comprobó C1 y C2 en Snowsight sobre `cb5c889`.
+Se cotejaron las cuatro capturas de los meses 11–12 y los dos CSV de la
+revisión desplegada contra las consultas de Snowflake. El máximo error
+absoluto de K03/K04 entre pantalla, CSV, SQL del tablero y oráculo fue
+`2.93e-9`, dentro de `1e-6`. El detalle mensual coincidió con el agregado.
+Los dos CSV incluyeron la clave gobernada de U y excluyeron V. Las capturas,
+CSV y referencias QID se conservan en evidencia restringida
+`F6-restricted-cb5c889`.
+
+- **F1:** `PASS` del ámbito U en ambos cortes.
+- **F6:** `PASS` del perfil restringido, con control negativo de V.
+- **F8:** repetir con I1 en U+V, `period_1`, cohorte 7 y mes ordinal 11. En C1
+  registrar la decisión vinculada a M1 y la referencia de persistencia. En C2
+  registrar la decisión con M2 V1 y la revisión exploratoria de INDEX_LOW.
+  Guardar captura y CSV de cada selección para conciliar los KPI y registrar
+  la decisión del participante en B6.
+
+## Sesión completa y decisiones de la revisión gobernada
+
+El participante del perfil completo confirmó su sesión en Snowsight el
+7 de diciembre, entre 15:22 y 15:32 PET. En `cb5c889` seleccionó C1 y C2,
+`period_1`, cohorte 7 y mes ordinal 11. Los seis KPI reportados concilian
+con el SQL del ámbito U+V. K03/K04 también concilian con el oráculo
+independiente, dentro de `1e-6`. Los cuatro desgloses por corte y mes
+coinciden en filas y sumas con SQL y el agregado mensual. Los resultados
+M1 y M2 V1 reportados coinciden con la publicación experimental vigente.
+
+Las cinco capturas y los dos CSV originales de la sesión completa se
+cotejaron con los QID del despliegue y los valores reportados por el
+participante. Los CSV corresponden a C1/C2, `period_1`, ámbito completo,
+cohorte 7 y mes ordinal 11. En ambos archivos, los seis KPI concilian
+con SQL, K03/K04 con el oráculo a `1e-6`, y las salidas experimentales
+coinciden con la publicación vigente. La sesión restringida conserva sus
+cuatro capturas y dos CSV ya verificados.
+
+- **F1 · PASS.** C1 y C2 quedaron conciliados con el oráculo en U y U+V.
+- **F6 · PASS.** Las dos identidades completaron la comprobación del tablero
+  real. Los artefactos de U acreditan que V quedó excluido del detalle y
+  de la exportación.
+- **F8 · PASS.** Las decisiones para C1/M1 y C2/M2 se registraron en B6 con
+  `cb5c889` y los dos CSV originales quedaron verificados en el expediente.
+
+Para revisión cruzada, contrastar las filas de B5 y B6 con los registros
+restringidos `F6-restricted-cb5c889`, `F6-full-F8-cb5c889` y las consultas
+etiquetadas `FIN-I3-U2-LIVE-`. Reproducir C1/C2 en Snowsight con las dos
+identidades aprobadas y descargar los CSV del mismo filtro.
