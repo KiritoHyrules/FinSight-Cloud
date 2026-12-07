@@ -34,12 +34,17 @@ def main():
         st.stop()
 
     viewer = getattr(getattr(st, "user", None), "user_name", None)
+    if not isinstance(viewer, str) or not viewer:
+        st.error("Snowflake no entregó la identidad del visitante. Acceso denegado.")
+        st.caption(f"Streamlit {st.__version__}")
+        st.stop()
+
     if viewer == AUTHORIZED_USER:
         profile = "Completo"
     elif viewer == RESTRICTED_USER:
         profile = "Restringido"
     else:
-        st.warning("Acceso denegado.")
+        st.warning("Snowflake entregó una identidad que no está habilitada para este control. Acceso denegado.")
         st.stop()
 
     st.write(f"Perfil de control: {profile}")
