@@ -7,9 +7,9 @@ C2.2,"Datos versionados, calidad, fuentes, linaje",I1,D1 B2,CON EVIDENCIA,,B2 y 
 C2.3,Inclusión/exclusión temporal,I1,D1 F2,PENDIENTE,,F2 no ejecutada; no se aprueba por conteo de filas
 C2.4,Particiones temporales,I1,D1 F2/F3,CON EVIDENCIA PARCIAL,,Grilla ORDINAL_B congelada y evaluada en cloud. Conserva la limitación temporal: la separación es por cohortes y no por calendario; la disponibilidad histórica no está acreditada
 C3.1,M1 entrenado cloud,I1,M1,CON EVIDENCIA,,Ajuste y congelación en DEV_I1; artefacto m1-ols-m1-liab-v1-3d53685af1f9-m1-fit-2
-C3.2,M2 ajustado cloud y elección,I3,M2,CON EVIDENCIA PARCIAL,,Calibracion y validacion reales integradas (BUILD 417208; VALIDATION 84220; cobertura 95.58%; separacion 0.286669 vs 0.088372). Falta la prueba reservada y la regla del config_hash
-C3.3,Referencias equivalentes,I1,M1/M2 F3,CON EVIDENCIA PARCIAL,,Persistencia lag0 comparable en VALIDATION y TEST de M1 sobre la misma población y ventana; el indicador completo requiere además la referencia de M2
-C3.4,"Métricas, cobertura, errores por segmento",I1,M1/M2 B3,CON EVIDENCIA PARCIAL,,B3 con 12 filas de M1 y docs/informe/03_comparacion_m1.md con cobertura y dos errores explicados; falta la parte de M2 para acreditar el indicador completo
+C3.2,M2 ajustado cloud y elección,I3,M2,CON EVIDENCIA,,"M2 ajustado y evaluado en cloud: BUILD 417208, VALIDATION 84220, reservada 86420/89361. Criterio congelado cumplido (0.285327 vs 0.086912). EXPERIMENTAL"
+C3.3,Referencias equivalentes,I1,M1/M2 F3,CON EVIDENCIA,,Referencias comparables en M1 (persistencia) y M2 (SIGN_REFERENCE) sobre la misma poblacion y ventana
+C3.4,"Métricas, cobertura, errores por segmento",I1,M1/M2 B3,CON EVIDENCIA,,"B3 con 12 filas de M1 y 2 de M2; cobertura, segmentos y errores explicados en los informes 03"
 C3.5,Decisiones de uso verificables,I3,M1/M2/U2 B6,PENDIENTE,,
 C4.1,"Inferencia versionada, reenvío e integral",I2,P2 F4/F9,CON EVIDENCIA PARCIAL,,Pipeline base y publicacion por conjuntos integrados; falta el manifiesto gobernado con publicaciones reales
 C4.2,Bloqueo y recuperación,I2,P2/U2 F5,CON EVIDENCIA PARCIAL,,Restauracion gobernada y coexistencia por tarea integradas; falta acreditarlo con publicaciones reales

@@ -20,8 +20,6 @@ Estado del informe, matrices, rúbrica y trazabilidad con lo **ya integrado en `
 
 | Resultado que falta | Sección que lo recibe | Campo exacto |
 |---|---|---|
-| Evaluación reservada de M2 | 03 comparación M2, y B3 con fila de contribución de I3 | `n_test`, separación COMPOSITE vs SIGN_REFERENCE, cuotas por segmento, cobertura |
-| Canonicalización del `config_hash` de M2 | 03 M2 y B5 | regla publicada + hash recomputado; hoy el hash es identificador, no prueba |
 | Manifiesto del pipeline real | 04 publicación, B4 y B7 | `publication_id`, tarea, corte, versión, huellas, población esperada y filas observadas |
 | Reconciliación X0 | B5 y B7 | qué `publication_id` corresponde a qué ejecución, con evidencia |
 | Aceptación del tablero | 04 tablero y B5/B6 | dos perfiles, exportación, selección reproducible |
@@ -29,8 +27,8 @@ Estado del informe, matrices, rúbrica y trazabilidad con lo **ya integrado en `
 
 ## 3. Pendientes efectivos y su dueño
 
-1. **Canonicalización del `config_hash` de M2** — I3. Solicitud abierta en PR #11.
-2. **Evaluación reservada de M2** — I3, una sola vez, con el artefacto congelado.
+1. ~~Canonicalización del `config_hash` de M2~~ — **cumplido**: `frozen_config.py` reproduce `bbd2d792…` y el artefacto verifica por SHA-256 con normalización LF.
+2. ~~Evaluación reservada de M2~~ — **cumplido**: una sola ejecución, 86 420 de 89 361 elegibles (96.708855 %), 0.285327 frente a 0.086912, tres segmentos sobre el 5 %. M2 sigue `EXPERIMENTAL`.
 3. **Manifiesto del pipeline real** — I2.
 4. **Reconciliación X0** — I2 e I3, cada uno con su evidencia.
 5. **Aceptación del dashboard** — I3.
@@ -38,7 +36,7 @@ Estado del informe, matrices, rúbrica y trazabilidad con lo **ya integrado en `
 
 ## 4. Qué no se va a declarar
 
-- F3-M2 completo ni elección final de M2: falta la prueba reservada.
+- F3-M2 completo: el criterio congelado pasó, pero la acreditación integral y el tablero no.
 - F4/F5/F9 sobre modelos reales: falta el manifiesto y la publicación real.
 - X0 cerrado: falta la reconciliación de publicaciones.
 - F2 aprobada: no se ejecutó completa y no se acredita por conteo de filas.
