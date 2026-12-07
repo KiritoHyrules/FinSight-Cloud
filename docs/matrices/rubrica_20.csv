@@ -1,5 +1,5 @@
 indicador,criterio,responsable,tarjeta_o_prueba,estado,puntaje,evidencia
-C1.1,Versiones/corte PC3-PC4-examen,I2,O1 B1,CON EVIDENCIA PARCIAL,,B1 integrado como aporte de I2 y reconciliacion de publicaciones en B7 aporte; los consolidados B1/B4/B7 siguen vacios y los consolida I2
+C1.1,Versiones/corte PC3-PC4-examen,I2,O1 B1,CON EVIDENCIA,,"B1 y B7 consolidados con versiones, cortes, ejecuciones y reconciliacion de X0"
 C1.2,Dos KPI y exploración multidimensional,I3,U2 F1,PENDIENTE,,
 C1.3,Corrección histórica y perfiles heredados,I3,O1/U2 F1/F6,PENDIENTE,,
 C2.1,Unidad/instante/horizonte/objetivo,I1,G1/D1/M1/M2,CON EVIDENCIA PARCIAL,,G1 v0.1 y docs/handoff/M1_scoring_handoff.md: unidad índice 0-5; horizonte P1M para M1 y ASSIGN para M2; instante ordinal; disponibilidad histórica no acreditada

@@ -114,7 +114,7 @@ Estados iniciales propuestos; actualizar después de bootstrap. `R=Ready`, `B=Ba
 | A2 | I2 | P | A1 + P1 | Registro de alertas y caso controlado de frescura ejecutado; A1 sigue parcial por las guardas no acreditadas |
 | A3 | I3 | P | A2 + U1 | Alerta mostrada en el tablero (1500 vs 1440 min, acción y responsable). Parcial mientras A1 no se complete |
 | E1 | I1 | R | Desde inicio; cerrar M1/D1 | Informe, B2/B3, portada, rúbrica; B3 y §3 M1 cargados con resultados reales |
-| E2 | I2 | P | Desde inicio; cerrar P2 | README y operación integrados; B4 y B7 consolidados siguen vacíos con sus aportes cargados, y eso es de I2 |
+| E2 | I2 | P | Desde inicio; cerrar P2 | README reproducible y B1/B4/B7 consolidados e integrados (`246f051`). Parcial porque P2 no se cierra y la fila A1 de B7 queda en `PARTIAL` |
 | E3 | I3 | R | Desde inicio; cerrar U2/M2/A3 | Tablero, B5/B6, checklist A y acceso |
 | Z1 | I1; los tres | B | Resultados anteriores | Integración final, 20 indicadores, defensa |
 
