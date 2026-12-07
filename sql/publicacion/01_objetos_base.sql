@@ -111,6 +111,10 @@ CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_CONTINUITY_POINTER (
 -- Puntero de publicación predictiva: independiente del descriptivo/BI.
 -- pointer_scope separa el puntero vigente de consumo (CONSUMER) del de control
 -- sintético (CONTROL). Cada alcance conserva su propia referencia y lock_version.
+-- Identificador exacto de la publicación vigente: `publication_id` (id único de la
+-- promoción) junto con `operation_id` (clave lógica de la operación). Las vistas de
+-- consumo/control resuelven la publicación por JOIN directo a esos dos valores; no
+-- por fecha. Ambos se llenan al publicar, para CONSUMER y para CONTROL.
 CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER (
   pointer_name       VARCHAR       NOT NULL,
   pointer_scope      VARCHAR,

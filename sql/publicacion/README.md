@@ -47,9 +47,9 @@ Contrato `G1` para estados: en publicación, `status='PUBLISHED'` y
 | `O2_REGISTER_CANDIDATE` | procedimiento | inserción idempotente con bloqueo de colisión |
 | `O2_PUBLISH_CANDIDATE` | procedimiento | promoción atómica, historial y puntero predictivo por alcance |
 | `O2_RESET_CONTROL_X0` | procedimiento | reset aislado de fixtures X0 y del puntero `CONTROL` (definido en `pruebas/00_reset_control_x0.sql`) |
-| `V_O2_PUBLISHED_OPERATIVE` | vista | interfaz de consumo: `PUBLISHED` + `OPERATIVE` + `CONSUMER`, gobernada por el puntero y única por clave |
+| `V_O2_PUBLISHED_OPERATIVE` | vista | interfaz de consumo: resuelve por JOIN directo la publicación `PUBLISHED` + `OPERATIVE` + `CONSUMER` apuntada por el puntero (`publication_id` + `operation_id`); fail-closed si el puntero está vacío/`GOVERNED_EMPTY`/ambiguo |
 | `V_O2_PUBLISHED_APPROVED` | vista | alias de compatibilidad de `V_O2_PUBLISHED_OPERATIVE` |
-| `V_O2_PUBLISHED_CONTROL` | vista | auditoría de publicaciones `CONTROL`; no es interfaz de consumo |
+| `V_O2_PUBLISHED_CONTROL` | vista | publicación `CONTROL` apuntada por el puntero `CONTROL` (JOIN directo, no fecha); no es interfaz de consumo |
 | `V_O2_CANDIDATO_CANONICO` | vista | alias en español del esquema canónico para candidatos |
 | `V_O2_CONTROL_FIXTURE` | vista | fixtures sintéticos `X0_M1` y `X0_M2`; no evaluación |
 
@@ -83,8 +83,10 @@ Contrato `G1` para estados: en publicación, `status='PUBLISHED'` y
   `publication_scope='CONSUMER'`; es lo único que expone la vista de consumo.
 - Publicado de control: `status='PUBLISHED'`, `use_status='EXPERIMENTAL'`,
   `publication_scope='CONTROL'`; valida el cableado de X0 y queda fuera del consumo.
-- La vista de consumo cruza contra el puntero `CONSUMER`, elige la versión más reciente
-  por clave lógica y exige unicidad; las versiones reemplazadas no se duplican.
+- La vista de consumo resuelve por `JOIN` directo la publicación exacta referenciada por
+  el puntero `CONSUMER` (`publication_id` + `operation_id`), no por fecha. Restaurar el
+  puntero de `V2` a `V1` hace que la vista vuelva a `V1`; las versiones no apuntadas no
+  se exponen. Si el puntero está vacío, en `GOVERNED_EMPTY` o es ambiguo, devuelve 0 filas.
 - X0 no es una predicción real ni se usa para evaluar modelos.
 
 ## Punteros
@@ -138,6 +140,7 @@ sintéticas de consumo.
 | 7A. Atomicidad | rollback total y reintento `PUBLISHED` | sin fila publicada, puntero intacto, auditoría `PUBLISH_ROLLED_BACK`, reintento aplicado |
 | 7B. Dos versiones | 1 fila vigente `PUBLISHED/OPERATIVE` | 2 versiones históricas, vista expone 1 fila (la vigente) |
 | 7C. Reset X0 | puntero `CONSUMER` y versión intactos | `operation_id`, `publication_id` y `lock_version` sin cambios |
+| 7D. Restauración `V1 -> V2 -> V1` | vista devuelve la publicación apuntada, no la más reciente | `V1` visible; tras `V2`, `V2` visible; al restaurar puntero a `V1`, solo `V1` y 0 filas de `V2` |
 
 Evidencia íntegra, QIDs y salidas completas se conservan en almacenamiento privado de I2;
 este repositorio público no incluye QIDs, credenciales ni datos reales. La corrida se

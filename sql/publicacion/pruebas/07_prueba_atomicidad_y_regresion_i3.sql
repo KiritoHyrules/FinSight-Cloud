@@ -6,6 +6,8 @@
 --     con status='PUBLISHED' y use_status='OPERATIVE'.
 -- 7C: ejecuta el reset de control X0 y verifica que el puntero CONSUMER y su
 --     lock_version (versión) permanecen intactos.
+-- 7D: regresión de restauración del puntero: V1 -> V2 -> V1. Tras restaurar el
+--     puntero CONSUMER a V1, la vista debe devolver exclusivamente V1 (0 filas de V2).
 --
 -- Datos exclusivamente sintéticos. Limpia solo sus propias operaciones I3.
 -- La prueba 7C invoca O2_RESET_CONTROL_X0(), definido por 00_reset_control_x0.sql.
@@ -34,6 +36,23 @@ SET I3_V2_OP = (
     'M1', 'demo-v1', 'I3-DS-20261206', 'I3-C2', $I3_PREDICTION_AT, 'P1M', $I3_V2_INPUT_HASH
   )
 );
+-- 7D · clave CONSUMER independiente para probar la restauración del puntero (V1 -> V2 -> V1).
+SET I3_D1_INPUT_HASH = (
+  SELECT SHA2('I3-REG7D|M1|demo-v1|I3-REG-7D|2026-02-01T00:00:00Z|P1M|I3-D1|I3-DS-20261206', 256)
+);
+SET I3_D2_INPUT_HASH = (
+  SELECT SHA2('I3-REG7D|M1|demo-v1|I3-REG-7D|2026-02-01T00:00:00Z|P1M|I3-D2|I3-DS-20261206', 256)
+);
+SET I3_D1_OP = (
+  SELECT EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID(
+    'M1', 'demo-v1', 'I3-DS-20261206', 'I3-D1', $I3_PREDICTION_AT, 'P1M', $I3_D1_INPUT_HASH
+  )
+);
+SET I3_D2_OP = (
+  SELECT EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID(
+    'M1', 'demo-v1', 'I3-DS-20261206', 'I3-D2', $I3_PREDICTION_AT, 'P1M', $I3_D2_INPUT_HASH
+  )
+);
 
 -- Limpieza idempotente de las operaciones de esta prueba (no toca otros alcances).
 UPDATE EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
@@ -52,16 +71,16 @@ SET pointer_state = 'GOVERNED_EMPTY',
     lock_version = 0
 WHERE pointer_name = 'PREDICTIVE'
   AND pointer_scope = 'CONSUMER'
-  AND operation_id IN ($I3_V1_OP, $I3_V2_OP);
+  AND operation_id IN ($I3_V1_OP, $I3_V2_OP, $I3_D1_OP, $I3_D2_OP);
 
 DELETE FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
-WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP);
+WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP, $I3_D1_OP, $I3_D2_OP);
 DELETE FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
-WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP);
+WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP, $I3_D1_OP, $I3_D2_OP);
 DELETE FROM EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
-WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP);
+WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP, $I3_D1_OP, $I3_D2_OP);
 DELETE FROM EXAMEN_G9.DEV_I2.O2_OPERATION_REGISTRY
-WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP);
+WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP, $I3_D1_OP, $I3_D2_OP);
 
 -- Helper de prueba: llama a la publicación con falla controlada y captura el error.
 CREATE OR REPLACE PROCEDURE EXAMEN_G9.DEV_I2.O2_TEST_PUBLISH_EXPECT_FAILURE(
@@ -263,6 +282,154 @@ SELECT
          AND entity_key = 'I3-REG-001' AND prediction_at = $I3_PREDICTION_AT
          AND horizon = 'P1M') = 1, 'PASS', 'FAIL') AS VIEW_AFTER_RESET_CHECK;
 
+-- 7D · regresión de restauración del puntero (V1 -> V2 -> V1) en alcance CONSUMER.
+-- La vista debe resolver la publicación exacta apuntada por el puntero, no la fecha.
+-- a) publica V1 (clave independiente) y la vista devuelve V1.
+-- b) publica V2 y la vista devuelve V2.
+-- c) restaura el puntero CONSUMER a V1 y la vista devuelve exclusivamente V1 (0 filas de V2).
+CALL EXAMEN_G9.DEV_I2.O2_REGISTER_CANDIDATE(
+  'RUN-I3-REG7D-V1-20261206', $I3_D1_OP, 'M1', 'demo-v1', 'I3-REG-7D',
+  $I3_PREDICTION_AT, 'P1M', 'I3-D1', 'I3-DS-20261206', $I3_GENERATED_AT,
+  'QUANTITATIVE', $I3_V1_RESULT_NUM, $I3_NULL_LABEL, $I3_NULL_SCORE,
+  'CANDIDATE', 'EXPERIMENTAL', $I3_D1_INPUT_HASH
+);
+
+CALL EXAMEN_G9.DEV_I2.O2_REGISTER_CANDIDATE(
+  'RUN-I3-REG7D-V2-20261206', $I3_D2_OP, 'M1', 'demo-v1', 'I3-REG-7D',
+  $I3_PREDICTION_AT, 'P1M', 'I3-D2', 'I3-DS-20261206', $I3_GENERATED_AT,
+  'QUANTITATIVE', $I3_V2_RESULT_NUM, $I3_NULL_LABEL, $I3_NULL_SCORE,
+  'CANDIDATE', 'EXPERIMENTAL', $I3_D2_INPUT_HASH
+);
+
+-- 7D.a · publica V1 y verifica que la vista devuelve V1.
+CALL EXAMEN_G9.DEV_I2.O2_PUBLISH_CANDIDATE(
+  $I3_D1_OP, 'CONSUMER', $I3_PUBLISHED_AT_V1, 'OPERATIVE', FALSE
+);
+
+SELECT
+  'TEST_7D_A_V1' AS TEST_ID,
+  (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS POINTER_OPERATION_ID,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE model_task = 'M1' AND model_version = 'demo-v1'
+       AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+       AND horizon = 'P1M') AS VIEW_ROWS,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE model_task = 'M1' AND model_version = 'demo-v1'
+       AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+       AND horizon = 'P1M' AND operation_id = $I3_D1_OP) AS V1_ROWS,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE model_task = 'M1' AND model_version = 'demo-v1'
+       AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+       AND horizon = 'P1M' AND operation_id = $I3_D2_OP) AS V2_ROWS,
+  IFF((SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+        WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') = $I3_D1_OP
+      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+            WHERE model_task = 'M1' AND model_version = 'demo-v1'
+              AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+              AND horizon = 'P1M') = 1
+      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+            WHERE model_task = 'M1' AND model_version = 'demo-v1'
+              AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+              AND horizon = 'P1M' AND operation_id = $I3_D1_OP) = 1
+      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+            WHERE model_task = 'M1' AND model_version = 'demo-v1'
+              AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+              AND horizon = 'P1M' AND operation_id = $I3_D2_OP) = 0,
+      'PASS', 'FAIL') AS V1_IS_VISIBLE_CHECK;
+
+-- 7D.b · publica V2 y verifica que la vista devuelve V2.
+CALL EXAMEN_G9.DEV_I2.O2_PUBLISH_CANDIDATE(
+  $I3_D2_OP, 'CONSUMER', $I3_PUBLISHED_AT_V2, 'OPERATIVE', FALSE
+);
+
+SELECT
+  'TEST_7D_B_V2' AS TEST_ID,
+  (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS POINTER_OPERATION_ID,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE model_task = 'M1' AND model_version = 'demo-v1'
+       AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+       AND horizon = 'P1M') AS VIEW_ROWS,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE model_task = 'M1' AND model_version = 'demo-v1'
+       AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+       AND horizon = 'P1M' AND operation_id = $I3_D1_OP) AS V1_ROWS,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE model_task = 'M1' AND model_version = 'demo-v1'
+       AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+       AND horizon = 'P1M' AND operation_id = $I3_D2_OP) AS V2_ROWS,
+  IFF((SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+        WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') = $I3_D2_OP
+      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+            WHERE model_task = 'M1' AND model_version = 'demo-v1'
+              AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+              AND horizon = 'P1M') = 1
+      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+            WHERE model_task = 'M1' AND model_version = 'demo-v1'
+              AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+              AND horizon = 'P1M' AND operation_id = $I3_D2_OP) = 1
+      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+            WHERE model_task = 'M1' AND model_version = 'demo-v1'
+              AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+              AND horizon = 'P1M' AND operation_id = $I3_D1_OP) = 0,
+      'PASS', 'FAIL') AS V2_IS_VISIBLE_CHECK;
+
+-- 7D.c · restaura el puntero CONSUMER a la publicación V1 y verifica V1 exclusivo.
+SET I3_D1_PUBLICATION_ID = (
+  SELECT MAX(publication_id) FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+  WHERE operation_id = $I3_D1_OP AND publication_scope = 'CONSUMER'
+);
+
+UPDATE EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+SET pointer_state = 'GOVERNED_PUBLICATION',
+    publication_scope = 'CONSUMER',
+    operation_id = $I3_D1_OP,
+    publication_id = $I3_D1_PUBLICATION_ID,
+    model_task = 'M1',
+    model_version = 'demo-v1',
+    input_cut = 'I3-D1',
+    dataset_version = 'I3-DS-20261206',
+    publication_status = 'PUBLISHED',
+    use_status = 'OPERATIVE',
+    published_at = $I3_PUBLISHED_AT_V1,
+    updated_at = CURRENT_TIMESTAMP(),
+    lock_version = lock_version + 1
+WHERE pointer_name = 'PREDICTIVE'
+  AND pointer_scope = 'CONSUMER';
+
+SELECT
+  'TEST_7D_C_RESTORED_V1' AS TEST_ID,
+  (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS POINTER_OPERATION_ID,
+  (SELECT publication_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS POINTER_PUBLICATION_ID,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE model_task = 'M1' AND model_version = 'demo-v1'
+       AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+       AND horizon = 'P1M') AS VIEW_ROWS,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE model_task = 'M1' AND model_version = 'demo-v1'
+       AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+       AND horizon = 'P1M' AND operation_id = $I3_D1_OP) AS V1_ROWS,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE model_task = 'M1' AND model_version = 'demo-v1'
+       AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+       AND horizon = 'P1M' AND operation_id = $I3_D2_OP) AS V2_ROWS,
+  IFF((SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+        WHERE model_task = 'M1' AND model_version = 'demo-v1'
+          AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+          AND horizon = 'P1M') = 1
+      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+            WHERE model_task = 'M1' AND model_version = 'demo-v1'
+              AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+              AND horizon = 'P1M' AND operation_id = $I3_D1_OP) = 1
+      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+            WHERE model_task = 'M1' AND model_version = 'demo-v1'
+              AND entity_key = 'I3-REG-7D' AND prediction_at = $I3_PREDICTION_AT
+              AND horizon = 'P1M' AND operation_id = $I3_D2_OP) = 0,
+      'PASS', 'FAIL') AS RESTORATION_TO_V1_CHECK;
+
 -- Limpieza final de los datos sintéticos de esta prueba (deja auditoría como evidencia).
 UPDATE EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
 SET pointer_state = 'GOVERNED_EMPTY',
@@ -280,23 +447,23 @@ SET pointer_state = 'GOVERNED_EMPTY',
     lock_version = 0
 WHERE pointer_name = 'PREDICTIVE'
   AND pointer_scope = 'CONSUMER'
-  AND operation_id IN ($I3_V1_OP, $I3_V2_OP);
+  AND operation_id IN ($I3_V1_OP, $I3_V2_OP, $I3_D1_OP, $I3_D2_OP);
 
 DELETE FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
-WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP);
+WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP, $I3_D1_OP, $I3_D2_OP);
 DELETE FROM EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
-WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP);
+WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP, $I3_D1_OP, $I3_D2_OP);
 DELETE FROM EXAMEN_G9.DEV_I2.O2_OPERATION_REGISTRY
-WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP);
+WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP, $I3_D1_OP, $I3_D2_OP);
 
 DROP PROCEDURE IF EXISTS EXAMEN_G9.DEV_I2.O2_TEST_PUBLISH_EXPECT_FAILURE(VARCHAR, VARCHAR, TIMESTAMP_NTZ, VARCHAR);
 
 SELECT
   'TEST_7_FINAL_STATE' AS TEST_ID,
   (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
-     WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP)) AS I3_PUBLISHED_ROWS,
+     WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP, $I3_D1_OP, $I3_D2_OP)) AS I3_PUBLISHED_ROWS,
   (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
-     WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP)) AS I3_CANDIDATE_ROWS,
+     WHERE operation_id IN ($I3_V1_OP, $I3_V2_OP, $I3_D1_OP, $I3_D2_OP)) AS I3_CANDIDATE_ROWS,
   (SELECT pointer_state FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
      WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS CONSUMER_STATE,
   (SELECT lock_version FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER

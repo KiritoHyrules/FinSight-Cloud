@@ -5,6 +5,9 @@
 -- Contrato G1: status='PUBLISHED'; use_status IN ('OPERATIVE','EXPERIMENTAL').
 -- La promoción se ejecuta en una transacción explícita: la fila publicada y el
 -- puntero del alcance se confirman juntos o se revierten juntos.
+-- El puntero del alcance (CONSUMER/CONTROL) registra el identificador exacto de la
+-- publicación vigente en `publication_id` + `operation_id`, que es lo que consumen
+-- las vistas (JOIN directo, no selección por fecha).
 
 -- Elimina la firma anterior de 3 argumentos para evitar sobrecarga ambigua con la
 -- nueva firma que agrega parámetros opcionales de use_status y falla controlada.
