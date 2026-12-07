@@ -105,6 +105,6 @@ Faltan solo datos que no se inventan: nombres completos y códigos UNI de los tr
 
 - **Zona de `published_at`.** El procedimiento asigna `CURRENT_TIMESTAMP()` a una columna `TIMESTAMP_NTZ` sin fijar la zona de sesión. Normalizar el instante de comparación no acredita que el valor **almacenado** esté en UTC; la evidencia histórica no alcanza para determinarlo y el tablero lo muestra como «zona sin consignar». Afecta a la métrica de frescura y queda declarado, no corregido.
 - **`payload_hash`**: la recomposición canónica no se ejecutó. La guarda es parcial.
-- **Matrices B1, B4 y B7**: los consolidados siguen vacíos con sus aportes cargados en `contribuciones/I2`. Consolidarlos es de I2; no los edito.
+- **Matrices B1, B4 y B7**: consolidadas e integradas (`246f051`). La fila de monitoreo A1 en B7 queda `PARTIAL` por la zona de `published_at` y la recomposición de `payload_hash`.
 - **F2**: parcial, con el caso testigo ejecutado y el protocolo genérico no acreditado.
 - **F1 y F6**: no aprobadas. F1 depende de U2 (PR #9) y F6 del segundo perfil real.
