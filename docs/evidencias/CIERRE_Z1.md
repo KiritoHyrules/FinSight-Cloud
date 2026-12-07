@@ -66,7 +66,7 @@ Correspondencia con los 20 indicadores: `C1.1` depende de B1 (PR #24); `C1.2` y 
 
 **Inconsistencias detectadas**, para resolver antes de exportar:
 
-1. Hay **dos definiciones de A1**: `docs/monitoreo/A1_definicion.md` y `docs/evidencias/A1_A2_monitoreo_I2.md`. Debe quedar una sola canónica, con la otra referenciada como contribución, no como contrato paralelo.
+1. ~~Dos definiciones de A1~~ — resuelto: `docs/monitoreo/A1_definicion.md` es el contrato canónico y la de I2 es evidencia de implementación, con las brechas registradas como parciales.
 2. `B5` consolidado sigue vacío y tiene aportes de los tres; lo consolida I3.
 3. `C5.3` dice «parcial» aunque el repositorio y las evidencias ya están integrados; se revisa al cierre.
 4. La portada sigue sin datos de los integrantes.
