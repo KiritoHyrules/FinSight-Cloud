@@ -57,10 +57,16 @@ La propuesta v0.1 sigue siendo lógica. Revisar el recorrido `entrada versionada
 
 Para revisar **antes** de X0, basta acordar la interfaz y el esperado de cada control. El PR de ratificación debe dejar explícito qué se aprobó, qué falta verificar en cloud y quién lo verifica. No bloquear el acuerdo lógico por fechas de particiones aún desconocidas; no declarar resueltos los nombres físicos, permisos, runtime o evidencia X0 sin verificarlos.
 
+### Decisiones de I1 para el scoring
+
+- Vincular cada ejecución a una versión inmutable del dataset y su manifiesto de entrada: corte, grano, esquema ordenado de predictores y huella. Seleccionar por lista permitida de columnas; el objetivo, su madurez y los valores de períodos futuros quedan fuera de la entrada de scoring.
+- Mantener el período objetivo en el grano del dataset. Al proyectar a la interfaz común, verificar que el horizonte y el instante identifican un solo período objetivo por clave lógica; si no, bloquear la proyección y resolver el grano con I2 e I3 antes de ratificar.
+- Conservar ausencia como NULL, distinta de cero o un valor negativo observado. D1 decidirá exclusiones y elegibilidad con evidencia; la falta de histórico no se sustituye con fechas inferidas ni modifica los estados de publicación.
+
 ## Ratificación
 
-- I1: pendiente
-- I2: pendiente
+- I1: conformidad con la interfaz lógica y las reglas de entrada anteriores; sin congelar población, ventanas ni nombres físicos.
+- I2: conformidad registrada en el [PR #1](https://github.com/KiritoHyrules/FinSight-Cloud/pull/1) para invocación y retorno, entrada sin etiquetas, separación candidato/publicado, huellas, publicador único y punteros de continuidad y predicción separados. Los permisos efectivos y nombres físicos se validarán en X0.
 - I3: pendiente
 - Versión aprobada / PR / fecha: pendiente
 - Pendientes D1 y decisiones que no bloquean interfaces: pendiente
