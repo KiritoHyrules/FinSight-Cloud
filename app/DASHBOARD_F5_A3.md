@@ -97,8 +97,9 @@ de ámbito ligados en SQL.
 
 El diagnóstico posterior al PR #30 encontró cero ámbitos visibles para el
 rol propietario en los cortes C1/C2. El rol BI sí mostró dos claves físicas
-estables en ambos cortes. I2 debe confirmar la correspondencia U/V y la vía
-autorizada de lectura del propietario antes de desplegar esta revisión.
+estables en ambos cortes. I2 confirmó su correspondencia con U y V en
+el mapeo privado. El paquete de cierre contiene las claves confirmadas.
+Sigue pendiente una fuente gobernada que devuelva esas filas al propietario.
 Las consultas y QID se registraron en evidencia restringida bajo
 `FIN-I3-U2-ACL-` y `FIN-I3-U2-VERIFY-`.
 
@@ -107,8 +108,56 @@ obtuvo K03/K04 dentro de `1e-6` en C1 y C2, para el par y para cada clave
 por separado. El detalle por producto concilió en cardinalidad y suma con
 el agregado autorizado para los meses 11 y 12 de ambos cortes y claves.
 Los seis KPI de la versión anterior, tomados conjuntamente, difirieron
-de la referencia ACL en ambos cortes. La consulta propuesta devolvió
-cero filas bajo el rol propietario. El reintento se conserva bajo
-`FIN-I3-U2-KEYS-`. Quedan pendientes el mapeo aprobado de las dos claves,
-la habilitación gobernada de lectura del propietario y la comprobación
-de pantalla y CSV en las dos sesiones.
+de la referencia ACL en ambos cortes. Para el mismo par de claves, la
+consulta devolvió cero filas en C1 y C2 bajo `R_AUDITOR` y una fila por
+corte bajo `R_BI_ANALYST`. El resultado se conserva bajo
+`FIN-I3-U2-KEYS-`. La prueba posterior `FIN-I3-U2-SOURCE-CHECK` confirmó
+que el propietario puede consultar las dos vistas de detalle, con cero filas.
+Quedan pendientes la lectura gobernada del propietario, el despliegue del
+paquete de cierre y la comprobación de pantalla y CSV en las dos sesiones.
+
+## Activación live del cierre U2
+
+I2 habilitó la lectura gobernada de U+V para `R_AUDITOR`. El 7 de diciembre de
+2026 a las 19:52:29 UTC se activó y verificó la revisión `cb5c889` con los tres
+viewers acordados. Se respaldaron los dos archivos anteriores y se verificaron
+los bytes del código y del JSON recuperados del paquete live.
+
+En `WH_PC4`, con `R_AUDITOR` y roles secundarios desactivados, C1/C2 devolvieron
+un agregado por corte y perfil. K03 y K04 coincidieron con el oráculo
+independiente dentro de `1e-6` tanto para U+V como para U. El detalle por
+producto concilió en número de filas y suma con el agregado mensual en los
+meses 11 y 12 de ambos cortes y perfiles. También se confirmaron las dos
+publicaciones del mes ordinal 11, cero publicaciones en el mes 10 y la
+alerta F7 persistida con 1500 min, umbral de 1440 min, acción y responsable I2.
+
+El primer intento de preflight se detuvo al compilar un alias reservado
+en la consulta comparativa del agregado mensual. El reintento con el alias
+corregido completó la validación y el despliegue. Las ejecuciones y sus QID
+constan en el historial restringido bajo `FIN-I3-U2-LIVE-`.
+
+F1 y F6 esperan la conciliación de la pantalla y de los CSV en las sesiones
+reales. I2 recibió el aviso para iniciar el perfil restringido. F8 requiere
+repetir las dos selecciones con los KPI de esta revisión. F5 sigue pendiente
+de observación en el tablero y de comprobación durante la restauración aislada.
+
+## Sesión restringida verificada
+
+La sesión restringida de I2 comprobó C1 y C2 en Snowsight sobre `cb5c889`.
+Se cotejaron las cuatro capturas de los meses 11–12 y los dos CSV de la
+revisión desplegada contra las consultas de Snowflake. El máximo error
+absoluto de K03/K04 entre pantalla, CSV, SQL del tablero y oráculo fue
+`2.93e-9`, dentro de `1e-6`. El detalle mensual coincidió con el agregado.
+Los dos CSV incluyeron la clave gobernada de U y excluyeron V. Las capturas,
+CSV y referencias QID se conservan en evidencia restringida
+`F6-restricted-cb5c889`.
+
+- **F1:** `PASS` del ámbito U en ambos cortes. Pendiente conciliar pantalla
+  y CSV de U+V en esta revisión.
+- **F6:** `PASS` del perfil restringido. Para el cierre conjunto, falta la
+  sesión completa sobre C1/C2 con sus totales, detalle y CSV de U+V.
+- **F8:** repetir con I1 en U+V, `period_1`, cohorte 7 y mes ordinal 11. En C1
+  registrar la decisión vinculada a M1 y la referencia de persistencia. En C2
+  registrar la decisión con M2 V1 y la revisión exploratoria de INDEX_LOW.
+  Guardar captura y CSV de cada selección para conciliar los KPI y registrar
+  la decisión del participante en B6.
