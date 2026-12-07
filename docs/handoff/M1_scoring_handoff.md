@@ -72,7 +72,7 @@ Es decir: la salida ordinal **no es directamente compatible con v0.1**. No se pu
 | `V_M1_SCORING_INPUT` | `R_BI_ANALYST` | `R_AUDITOR`, `R_DEV_I2` |
 | `V_M1_FROZEN_COEFFICIENTS` | `R_BI_ANALYST` | `R_AUDITOR`, `R_DEV_I2` |
 | `V_M2_SAVINGS_INPUT_V1` | `R_BI_ANALYST` | `R_AUDITOR`, `R_DEV_I2` |
-| `V_M2_SAVINGS_METADATA_V1` | `R_BI_ANALYST` | `R_AUDITOR` |
+| `V_M2_SAVINGS_METADATA_V1` | `R_BI_ANALYST` | `R_AUDITOR`, `R_DEV_I2` |
 | `V_M2_SAVINGS_INPUT_V2` y su metadata | `R_BI_ANALYST` | `R_AUDITOR`, solo para la evaluación final reservada |
 
 `R_DEV_I2` no tiene acceso a V2, ni a `M1_FEATURES`, ni a staging, etiquetas, métricas internas o resultados reservados. El `USAGE` del esquema `DEV_I1` es de `ACCOUNTADMIN`; si falta para un rol consumidor, lo concede el propietario autorizado, no I1.

@@ -103,14 +103,14 @@ SELECT (SELECT COUNT(*) FROM unexpected)  AS UNEXPECTED_PAIRS,
           FROM actual) AS ACTUAL_PAIRS;
 -- Expect all four counters at 0 and ACTUAL_PAIRS equal to the expected set.
 
--- METADATA_V1 stays with the reserved-audit role until I2 authorises more.
+-- METADATA_V1 now also serves the experimental pipeline, authorised for the governed manifest.
 SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_METADATA_V1;
 WITH actual AS (
     SELECT "grantee_name" AS g, "privilege" AS p, "grant_option"::BOOLEAN AS d
     FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
 ), expected AS (
     SELECT column1 AS g, column2 AS p, column3::BOOLEAN AS d
-    FROM VALUES ('R_BI_ANALYST','OWNERSHIP',FALSE), ('R_AUDITOR','SELECT',FALSE)
+    FROM VALUES ('R_BI_ANALYST','OWNERSHIP',FALSE), ('R_AUDITOR','SELECT',FALSE), ('R_DEV_I2','SELECT',FALSE)
 ), unexpected AS (
     SELECT g, p FROM actual EXCEPT SELECT g, p FROM expected
 ), missing AS (
