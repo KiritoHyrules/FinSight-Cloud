@@ -1,0 +1,5 @@
+etapa,servicio_y_recurso,id_ejecucion,corte_o_version,enlace_autorizado
+guardas finales (DDL freeze/holdout/gate),Snowflake EXAMEN_G9.DEV_I1 sobre WH_PC4 X-Small auto_suspend 60s,01c8e7f8-0001-e75f-0001-825e0035e5ee,m1-fit-3 ORDINAL_B; dataset m1-liab-v1,https://github.com/KiritoHyrules/FinSight-Cloud/issues/4
+quality gate sobre datos ya cargados (0 fallas),Snowflake EXAMEN_G9.DEV_I1 sobre WH_PC4,01c8e7fc-0001-e75f-0001-825e0035e65a,m1-gate-2; SHA 81070218; INPUT 4527978:190956098261463196; TEST 88705:-7650090907689547455,https://github.com/KiritoHyrules/FinSight-Cloud/issues/4
+congelacion del artefacto historico (sin reentrenar),Snowflake EXAMEN_G9.DEV_I1 sobre WH_PC4,01c8e7fd-0001-e74f-0001-825e0035bf8e,config 3d53685af1f9644e34b39f649d0f89dd93e7dcb8e6e04d82f3cc9a22fe726433; run 480791d8-ebfa-4096-b439-1822fc9a85d6; provenance VERIFIED_AT_FREEZE_ONLY,https://github.com/KiritoHyrules/FinSight-Cloud/pull/3
+evaluacion reservada unica (SELECTION),Snowflake EXAMEN_G9.DEV_I1 sobre WH_PC4,01c8e7fe-0001-e760-0001-825e0035dc3e,run 39b49fbf-e0ea-45ba-873c-eed8977bf754; n_test 88047; cobertura 0.992582,https://github.com/KiritoHyrules/FinSight-Cloud/pull/3
