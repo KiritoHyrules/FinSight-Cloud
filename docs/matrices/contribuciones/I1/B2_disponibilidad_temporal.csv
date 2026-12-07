@@ -1,6 +1,6 @@
-campo,fuente,unidad,fecha_negocio,fecha_disponible,instante_prediccion,corte,regla_inclusion
+﻿campo,fuente,unidad,fecha_negocio,fecha_disponible,instante_prediccion,corte,regla_inclusion
 savings_index (mes m),"liabilities.csv, KaggleHub v1 (ODbL 1.0)","entidad x cohorte x mes; saldo mensual promedio escalado 0-5",mes m de la cohorte (ordinal month 1..12; 12 = t-0),"vintage de la cohorte (month 12); disponibilidad intra-mes NO demostrada",cierre del mes m (asumido, no acreditado),m1-liab-v1,"month <= m; nulo excluido y contado; cero observado se conserva"
-target_savings (mes m+1),"liabilities.csv, KaggleHub v1","entidad x cohorte x mes",mes m+1 de la cohorte,"mismo vintage de la cohorte; madurez demostrable porque m+1 <= 12","no aplica: es etiqueta",m1-liab-v1,"solo en ajuste/evaluacion; tabla M1_LABELS separada de features"
+target_savings (mes m+1),"liabilities.csv, KaggleHub v1","entidad x cohorte x mes",mes m+1 de la cohorte,"mismo vintage de la cohorte; EXISTENCIA demostrable (m+1 <= 12); MADUREZ al instante de ajuste NO demostrable","no aplica: es etiqueta",m1-liab-v1,"solo en ajuste/evaluacion; tabla M1_LABELS separada de features"
 period,"liabilities.csv, KaggleHub v1",cohorte,mes del listado del segmento objetivo (ordinal, sin fecha calendario),no aplica,no aplica,m1-liab-v1,clave de particion; nunca feature
 month,"liabilities.csv, KaggleHub v1",offset temporal,1 = t-11 ... 12 = t-0,no aplica,no aplica,m1-liab-v1,eje temporal intra-entidad; nunca feature
 ID,"liabilities.csv y customers.csv, KaggleHub v1",cliente-cohorte,no aplica,no aplica,no aplica,m1-liab-v1,"clave tecnica; distinto por cohorte; nunca feature"

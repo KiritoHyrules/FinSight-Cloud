@@ -63,8 +63,9 @@ orden creciente de filas por período, pero **no documentada explícitamente**�
 `p` cubre los meses de calendario `[A_p−11, A_p]` y su vecino `p+1` cubre `[A_p−10, A_p+1]`.
 El solapamiento entre cohortes contiguas es de **11 de 12 meses**.
 
-Con TRAIN = period_1…6, VALIDATION = period_7…8 y TEST = period_9, referido al ancla
-`A₁` de la primera cohorte:
+Con TRAIN = period_1…6, VALIDATION = period_7…8 y TEST = period_9 (esto describe el
+protocolo **A**; el **B** de §2.4.1 es más corto y su solapamiento es menor, ver ahí),
+referido al ancla `A₁` de la primera cohorte:
 
 | Partición | Ventana de calendario cubierta | Meses estrictamente posteriores a TRAIN |
 |---|---|---|
@@ -92,6 +93,48 @@ es mínimo.
 No se convierten períodos ordinales en fechas UTC. No se asigna año ni mes a `A₁`: la FAQ
 da un ejemplo ("si `Period` fuera diciembre 2022"), no un mapeo.
 
+### 2.4.1 Dos protocolos candidatos, medidos
+
+Ambos usan las mismas cohortes documentadas y la misma unidad de modelado; difieren en
+cuáles entran y en cuánto avanza el instante ordinal entre fases. Instante ordinal de una
+predicción hecha desde (`period` `p`, `month` `m`): `p + m − 13` (cohorte 1 mes 12 = 0,
+cohorte 9 mes 12 = 8). El índice **no es una fecha**: solo el orden de cohortes está
+documentado; el espaciado de un mes entre vintages es inferencia.
+
+| Protocolo | TRAIN | VALIDATION | TEST | Pares TRAIN | Pares VALIDATION | Pares TEST |
+|---|---|---|---|---|---|---|
+| **A** (ancho) | period_1…6, m1‑11 | period_7…8, m1‑11 | period_9, m1‑11 | 5 351 169 | 1 799 343 | 923 985 |
+| **B** (separado) | period_1…5, m1‑11 | period_7, **m11→m12** | period_9, **m11→m12** | 4 441 784 | 86 194 | 88 047 |
+
+Separación ordinal medida:
+
+| Medida | Protocolo A | Protocolo B |
+|---|---|---|
+| Instantes de VALIDATION en o antes del último de TRAIN | **10 de 11** | **0 de 1** |
+| Instantes de TEST en o antes del último de VALIDATION | **10 de 11** | **0 de 1** |
+| Distancia VALIDATION − última etiqueta TRAIN | **−10** | **+1** |
+| Distancia TEST − última etiqueta VALIDATION | **−10** | **+1** |
+| Cohortes excluidas | ninguna | period_6 (88 959 entidades, 909 385 pares) y period_8 (88 327, 900 668) |
+
+**Recomendación: protocolo B.** Razón metodológica, no de tamaño: A conserva más filas pero
+su VALIDATION y su TEST están, en instante ordinal, *antes* de donde termina el
+entrenamiento. Un TEST cuyo instante precede a la última etiqueta de validación no es
+prueba de nada fuera de muestra en el eje temporal, aunque la población sea disjunta. B
+sacrifica 909 385 pares de entrenamiento y 900 668 de validación, y a cambio cada fase
+empieza estrictamente después de las etiquetas de la anterior (+1 en ambos bordes). Con
+~4.4 M de pares de entrenamiento y 86 k/88 k en las fases de evaluación, la precisión de un
+MAE sigue siendo amplia.
+
+Lo que B **no** compra: sigue sin haber fechas. La separación de +1 es ordinal y descansa en
+que los vintages sean mensuales consecutivos; si esa inferencia fuera falsa, la distancia
+real sería otra. B mejora el orden lógico, no acredita el régimen B de §2.7.
+
+**Hecho documentado vs supuesto:** el orden de cohortes (split cronológico, FAQ Q6) es
+documentado. La contigüidad mensual de los vintages es una inferencia. El código los separa:
+`validate_ordinal_windows` exige el orden documentado y rechaza cohortes compartidas o el
+mes 12 como predictor; `ordinal_separation` **reporta** las distancias inferidas sin
+afirmarlas como hecho.
+
 ## 2.5 Instante de predicción, disponibilidad y PIT
 
 Unidad de modelado M1: par (`ID`, `month m`) con horizonte `m+1` dentro de la misma
@@ -102,7 +145,8 @@ ahorro del mes `m+1`.
 |---|---|---|
 | ¿El valor del mes `m` es un agregado mensual? | Sí | Diccionario: saldo mensual promedio |
 | ¿Estaba disponible al cierre del mes `m`? | **Asumido, no acreditado** | Ninguna fuente documenta el instante de disponibilidad del agregado |
-| ¿La etiqueta `m+1` existe y es posterior al instante? | Sí, demostrable | `m+1 ≤ 12` pertenece a la misma extracción; el vintage es el mes del período |
+| ¿La etiqueta `m+1` **existe** dentro de la extracción? | Sí, demostrable | `m+1 ≤ 12` y el vintage del período es su mes 12 |
+| ¿La etiqueta `m+1` estaba **madura** en el instante de ajuste? | **No demostrable** | Existir dentro del extracto no es lo mismo que haber estado disponible cuando se ajustó. La etiqueta observada acredita su existencia retrospectiva, no su madurez histórica |
 | ¿Se puede fechar el cierre de cada cohorte? | No | No hay fecha de calendario ni evento de cierre |
 | ¿`INGESTED_AT` sirve como fecha de disponibilidad? | **No** | En PC4, C0 tiene `INGESTED_AT` 2026‑11‑29 13:36 y `PUBLISHED_AT` 2026‑11‑22 22:17: la ingesta es posterior a la publicación. Es un instante de plataforma, no del negocio |
 
@@ -122,9 +166,14 @@ una tabla física separada (§2.8).
 
 | Etiqueta | Naturaleza | Madurez demostrable |
 |---|---|---|
-| Ahorro del mes `m+1` (M1) | Observado dentro de la misma extracción | **Sí**: `m+1 ≤ 12` y el vintage del período es su mes 12 |
+| Ahorro del mes `m+1` (M1) | Observado dentro de la misma extracción | **Existencia: sí** (`m+1 ≤ 12`). **Madurez al instante de ajuste: no demostrable** — no hay evento de disponibilidad fechado |
 | `attrition` (M2/I3) | Futuro t+n (FAQ Q15) | **No** desde datos de la cohorte |
 | Cualquier etiqueta de period_7…9 | No existe en el origen | **No**: son universo de prueba, sin `attrition` |
+
+La distinción importa: el ajuste es retrospectivo y legítimo porque las etiquetas existen
+en el extracto. Lo que no se puede afirmar es que estuvieran disponibles en el momento en
+que el modelo se habría usado. Por eso todo resultado es `EXPERIMENTAL` y el régimen B de
+§2.7 queda no acreditado.
 
 Por eso `attrition` queda prohibida para M1, y M2 no puede asumir etiquetas en las
 cohortes 7–9. Esto se comunica a I3 explícitamente (§2.10).
@@ -135,8 +184,9 @@ cohortes 7–9. Esto se comunica a I3 explícitamente (§2.10).
 |---|---|---|
 | Qué se prueba | Desempeño fuera de muestra **de población** entre cohortes ordenadas | Generalización temporal con disponibilidad demostrada |
 | Separación de entidad | Exacta (IDs disjuntos) | Exacta |
-| Separación de calendario | Marginal (2 y 1 mes de borde) | Completa por ventana |
-| Madurez de etiqueta M1 | Demostrable | Demostrable |
+| Separación ordinal | Según variante: A −10/+1, B +1/+1 (§2.4.1) | Completa por ventana |
+| Existencia de la etiqueta M1 | Demostrable | Demostrable |
+| Madurez de la etiqueta al instante de uso | **No demostrable** | Demostrada |
 | Disponibilidad del predictor | Asumida | Demostrada |
 | Fechas verificadas | No | Requeridas |
 | Estado | **Disponible** | **No disponible con estas fuentes** |
@@ -147,18 +197,25 @@ resultados de A se etiquetan `EXPERIMENTAL` en el artefacto y en B3.
 
 ## 2.8 Estructura física prevista (etiquetas separadas)
 
-| Objeto (DEV_I1, nombres a ratificar) | Contenido | Uso |
+| Objeto (DEV_I1) | Contenido | Uso |
 |---|---|---|
 | `M1_STG_SAVINGS` | `period, month, id, savings_index` (NULL = ausencia) | Carga fiel del extracto proyectado |
-| `M1_FEATURES` | `id, period, month, savings_lag0` + metadatos de instante | Entrada de scoring; nunca contiene el objetivo |
-| `M1_LABELS` | `id, period, target_month, target_savings` | Se une **solo** en ajuste/evaluación |
-| `M1_PARTITIONS` | `period → TRAIN/VALIDATION/TEST` | Congelada, versionada |
-| `M1_RUNS` / `M1_METRICS` / `M1_ARTIFACTS` | `run_id`, versión de dataset, hash de código, config, MAE global y por segmento | Trazabilidad B7 |
+| `M1_FEATURES` | `id, period, prediction_month, savings_lag0, segment` | Entrada de scoring; nunca contiene el objetivo |
+| `M1_LABELS` | `id, period, target_month, target_savings` | Se une **solo** en `M1_EVALUATION` |
+| `M1_PHASES` | `protocol_variant → period → phase, month_from, month_to` | Congelada, versionada; el protocolo es dato, no código |
+| `M1_EVALUATION` | Unión de features y etiquetas por horizonte `m+1` | Solo ajuste y evaluación |
+| `M1_FIT_INPUT` | `M1_EVALUATION` restringida a TRAIN y VALIDATION | El ajuste **no puede** ver TEST: la vista lo excluye |
+| `M1_QUALITY` / `M1_QUALITY_GATE` | Hechos crudos y puerta ejecutable que **lanza error** | Detiene el flujo ante cualquier incumplimiento |
+| `M1_RUNS` / `M1_METRICS` / `M1_ARTIFACTS` | `run_id`, dataset, hash de config, hash de dataset, versión de código, MAE global y por segmento | Trazabilidad B7 |
+| `M1_FREEZE` | Una fila por `dataset_version`, ligada a artefacto, dataset y código | Habilita la prueba reservada |
+| `M1_HOLDOUT_EVALS` | Clave primaria `(config_hash, purpose, audit_id)` | Una sola pasada de selección; auditorías separadas |
 
-Reglas de calidad que se validan antes de ajustar: etiqueta no nula, predictores numéricos
-finitos, claves duplicadas = 0, y **la misma población** para modelo y baseline de
-persistencia. Ausencia, cero observado y negativo se conservan por separado; no se imputa
-el objetivo ni se convierte ausencia en 0.
+Reglas de calidad que la puerta verifica **y bloquea**: filas cargadas = manifiesto, grano
+exacto, sin duplicados, sin nulos ni no finitos, períodos y meses válidos, cardinalidad de
+la unión de features y etiquetas, y pares elegibles por fase contra el manifiesto. La
+ausencia de etiqueta es una exclusión cuantificada, no un error de integridad; un duplicado
+o un nulo de feature sí lo son. Modelo y baseline de persistencia se puntúan sobre la
+**misma** lista elegible.
 
 ## 2.9 Verificación exacta del extracto y población elegible
 
@@ -188,6 +245,10 @@ convertirlos en 0 sería inventar datos.
 | TRAIN (period_1…6) | 523 646 | 451 486 | 5 881 879 | 401 873 | **5 351 169** |
 | VALIDATION (period_7…8) | 176 440 | 151 450 | 1 978 671 | 138 609 | **1 799 343** |
 | TEST (period_9) | 90 494 | 77 445 | 1 016 010 | 69 918 | **923 985** |
+
+Esta tabla describe el protocolo **A**. El protocolo **B** de §2.4.1 usa period_1…5 para
+entrenar y un solo par (`m11 → m12`) en period_7 y period_9: **4 441 784 / 86 194 / 88 047**
+pares elegibles, con 88 959 y 88 327 entidades en las cohortes excluidas 6 y 8.
 
 Los pares elegibles exigen que existan `m` y `m+1` para la misma entidad; una entidad con
 huecos aporta solo sus pares adyacentes reales. En las tres particiones **todos** los pares
@@ -245,13 +306,43 @@ filas.
 | `month` | 1…12 | offset respecto del vintage | — | — | Eje temporal intra‑entidad |
 | `ID` | cliente‑período | — | — | — | Clave técnica, nunca feature |
 
-## 2.12 Qué falta para cerrar D1
+## 2.12 Criterio de aceptación, declarado antes del holdout
 
-1. Autorización de ingesta persistente en `EXAMEN_G9.DEV_I1` por I2, con alcance y tamaño.
-2. Ratificación del protocolo del régimen A como etiqueta de alcance, y aceptación explícita
-   de que el régimen B no es acreditable con estas fuentes.
-3. Freeze de métrica (MAE) y segmento crítico antes de tocar la prueba.
-4. Confirmación de que el solapamiento de calendario se reporta como límite en B2/B3.
+Se fija ahora, no después de ver la prueba:
+
+| Elemento | Declaración |
+|---|---|
+| Métrica principal | **MAE** |
+| Comparación | MAE del modelo **estrictamente menor** que MAE de persistencia sobre la **misma** lista elegible |
+| Fase de la decisión | VALIDATION |
+| Si se cumple | `EXPERIMENTAL_ADOPTED` |
+| Si no se cumple | `EXPERIMENTAL_BASELINE_PREFERRED` — se reporta y **no** se reajusta contra TEST |
+| Test | Se abre una sola vez, con el `config_hash` congelado; una segunda pasada de selección es un error, no un atajo |
+
+**Por qué los segmentos son `ZERO_SAVINGS` y `POSITIVE_SAVINGS`.** El baseline de
+persistencia acierta exactamente donde el ahorro es 0: predice 0 y el error es 0. Si el
+3.23% de ceros observados se mezclara con el resto, el MAE agregado quedaría dominado por un
+segmento donde el baseline es trivialmente perfecto y el modelo no puede mejorar. Separar
+los segmentos evita que la comparación se decida por esa degeneración y muestra dónde el
+modelo realmente aporta. El segmento se deriva solo del valor observado en `m`, que está
+disponible en el instante de predicción.
+
+**Condiciones de uso experimental:** todo artefacto bajo régimen A se marca
+`use_status = EXPERIMENTAL`. Sus predicciones sirven para diagnóstico y para contrastar
+contra persistencia; no se presentan como predicción operativa actual ni como evidencia de
+generalización temporal. `DATE_VERIFIED` se rechaza en el motor mientras no existan fechas
+verificables.
+
+## 2.13 Qué falta para cerrar D1
+
+1. Autorización de ingesta persistente en `EXAMEN_G9.DEV_I1` por I2, con alcance y tamaño
+   (Issue #4). Sin ella no se ejecuta carga ni cómputo.
+2. Ratificación del protocolo **A‑ordinal, variante B** (§2.4.1) como etiqueta de alcance, y
+   aceptación explícita de que el régimen con fechas no es acreditable con estas fuentes.
+3. Representación de instantes ordinales en `COMMON.md`, junto con I2 e I3. **No** se
+   introducen fechas UTC ficticias para satisfacer el contrato.
+4. Que la salida experimental retrospectiva no se confunda con predicción operativa: el
+   `use_status` viaja en el artefacto y en la respuesta de scoring.
 
 **Puerta a M1:** G1 ratificado, protocolo congelado, prueba reservada separada y
 autorización de carga/cómputo. Con eso, M1 se ejecuta en Snowflake sin nueva aprobación
