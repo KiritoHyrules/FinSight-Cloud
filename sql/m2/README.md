@@ -3,8 +3,9 @@
 La versión inicial reutiliza `m1-liab-v1` en `DEV_I1`. No carga ni copia datos.
 `V_M2_SAVINGS_INPUT_V1` expone solo `entity_key`, `cohort_id`, `relative_month`
 y `savings_index`, al grano entidad × cohorte × mes. La clave es el seudónimo
-del origen, no un identificador para enlazar clientes entre cohortes. Un mes
-sin fila y un valor nulo no equivalen a un cero observado.
+del origen: la puerta de ingesta verifica que no aparezca en más de una cohorte,
+así que no permite enlazar un cliente entre cohortes. Un mes sin fila y un valor
+nulo no equivalen a un cero observado.
 
 | Fase habilitada | Cohortes | Meses visibles | Uso |
 |---|---|---|---|
