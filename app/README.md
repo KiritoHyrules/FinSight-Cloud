@@ -6,3 +6,4 @@ En G0/U1 probar dos identidades reales con el runtime disponible. Warehouse runt
 
 - [Prueba cloud G0/U1](U1_SMOKE.md)
 - [Consumo de M1 y M2 en G1](G1_CONSUMO.md)
+- [Continuidad BI y control X0](CONTINUIDAD_X0.md)
