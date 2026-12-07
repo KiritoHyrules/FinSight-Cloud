@@ -38,6 +38,7 @@ WITH predictions AS (
 ), feature_matches AS (
     SELECT p.prediction_id, r.source_key, r.feature_period, r.requirement_rows,
         f.feature_value, f.available_at, f.cut_access_at,
+        CASE WHEN f.entity_key IS NOT NULL THEN 1 ELSE 0 END AS has_source_row,
         CASE WHEN f.available_at <= p.prediction_at AND f.cut_access_at <= p.prediction_at
              THEN 1 ELSE 0 END AS timely,
         CASE WHEN f.available_at IS NOT NULL AND f.cut_access_at IS NOT NULL
@@ -54,13 +55,14 @@ WITH predictions AS (
     FROM feature_matches
 ), feature_slots AS (
     SELECT prediction_id, source_key, feature_period, MAX(requirement_rows) AS requirement_rows,
-        SUM(later) AS later_rows,
+        SUM(has_source_row) AS matched_rows, SUM(later) AS later_rows,
         SUM(CASE WHEN timely = 1 AND version_rank = 1 THEN 1 ELSE 0 END) AS top_rows,
         MAX(CASE WHEN timely = 1 AND version_rank = 1 THEN feature_value END) AS observed_value
     FROM ranked_features GROUP BY prediction_id, source_key, feature_period
 ), feature_status AS (
     SELECT *, CASE
         WHEN requirement_rows <> 1 OR source_key IS NULL OR feature_period IS NULL THEN 'FEATURE_BAD_REQUIREMENT'
+        WHEN matched_rows = 0 THEN 'FEATURE_NO_SOURCE_ROW'
         WHEN top_rows = 0 THEN 'FEATURE_NO_ELIGIBLE_VERSION'
         WHEN top_rows > 1 THEN 'FEATURE_TIE'
         WHEN observed_value IS NULL THEN 'FEATURE_EXPLICIT_NULL'

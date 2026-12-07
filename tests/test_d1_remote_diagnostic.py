@@ -76,3 +76,17 @@ class D1DiagnosticTests(unittest.TestCase):
         rows = self.metrics()
         self.assertEqual(rows["PREFLIGHT", "", "", "AMBIGUOUS_PREDICTION_ROWS"], 2)
         self.assertEqual(rows["WINDOW", "TRAIN", "", "ELIGIBLE"], 0)
+
+    def test_absence_is_distinct_from_late_or_unverifiable_rows(self):
+        self.db.executescript("""
+            INSERT INTO D1_INPUT_PREDICTIONS VALUES ('f0','absent','06','p3','h');
+            INSERT INTO D1_INPUT_REQUIREMENTS VALUES ('f0','s','m');
+            INSERT INTO D1_INPUT_PREDICTIONS VALUES ('g0','unknown','06','p3','h');
+            INSERT INTO D1_INPUT_REQUIREMENTS VALUES ('g0','s','m');
+            INSERT INTO D1_INPUT_FEATURES VALUES ('s','unknown','m','01',NULL,3);
+        """)
+        rows = self.metrics()
+        self.assertEqual(rows["PREDICTION", "06", "h", "FEATURE_NO_SOURCE_ROW"], 1)
+        self.assertEqual(rows["PREDICTION", "06", "h", "FEATURE_NO_ELIGIBLE_VERSION"], 2)
+        self.assertEqual(rows["PREDICTION", "06", "h", "FEATURE_LATER_ROWS"], 1)
+        self.assertEqual(rows["PREDICTION", "06", "h", "FEATURE_EXPLICIT_NULL"], 1)
