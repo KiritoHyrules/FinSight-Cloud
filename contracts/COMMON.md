@@ -72,3 +72,16 @@ Para revisar **antes** de X0, basta acordar la interfaz y el esperado de cada co
 - Fuera de esta aprobación: extensión ordinal, evidencias de D1, nombres físicos, permisos efectivos y ejecución de X0. Hasta ratificar la extensión, los resultados ordinales quedan en el entorno experimental autorizado y no se publican como predicciones operativas actuales.
 
 [PR #1]: https://github.com/KiritoHyrules/FinSight-Cloud/pull/1
+
+## Extensión ordinal compatible (ratificada)
+
+Aditiva. No cambia nada de lo anterior: v0.1 sigue siendo la interfaz operativa y sus consumidores no se tocan. Esta sección solo agrega una representación separada para resultados experimentales sin fecha acreditada.
+
+- **Identidad.** `(model_task, model_version, entity_key, axis_version, prediction_cohort, prediction_month, horizon)`. Cohorte y mes son enteros; `(2, 11)` y `(1, 12)` son instantes distintos aunque compartan índice derivado. `prediction_at` es `NULL` en esta ruta y no se rellena con una fecha inventada.
+- **`axis_version`** versiona la definición del eje y entra en la clave y en la huella; cambiarla exige un valor nuevo. **`input_cut`** nombra un manifiesto versionado y su alcance de eje, cohorte y mes; no es una fecha.
+- **Horizonte por tarea.** M1 usa `P1M`; M2 usa `ASSIGN`. No son intercambiables ni generalizables a toda la ruta.
+- **Nombres físicos implementados** (verificados contra `2878d05`): `instant_kind = 'ORDINAL_EXPERIMENTAL'`, `pointer_scope = 'EXPERIMENTAL_ORDINAL'`, vista `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL`, historial `V_O2_PUBLICATION_HISTORY`, `prediction_at` nullable.
+- **Estado.** `use_status = 'EXPERIMENTAL'`. Un resultado ordinal no puede satisfacer el filtro de la vista operativa, que exige `pointer_scope = 'CONSUMER'` y `use_status = 'OPERATIVE'`. Se consume por la vista experimental separada.
+- **Compatibilidad.** No se recalculan los `operation_id` ni las huellas ya emitidas por v0.1. La extensión se ratificó sobre la versión `65facfc` por I2 e I3, por canal interno.
+
+Detalle completo en `contracts/ORDINAL_EXTENSION.md`.
