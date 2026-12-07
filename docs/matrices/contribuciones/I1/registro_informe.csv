@@ -1,1 +1,6 @@
 prueba_o_artefacto,corte_o_version,resultado_y_estado,evidencia
+M1 ajuste OLS SAVINGS_LAG0 (previa),m1-fit-2 ORDINAL_B; config 3d53685af1f9,EXPERIMENTAL_BASELINE_PREFERRED en VALIDATION; conservado sin reentrenar,"run 480791d8…; QID fit 01c8e79a…"
+M1 gate de calidad,m1-gate-2; dataset SHA 81070218,PASS con 0 fallas,"QID 01c8e7fc…"
+M1 congelacion,m1-fit-2; config 3d53685af1f9,D con provenance VERIFIED_AT_FREEZE_ONLY,"QID 01c8e7fd…"
+M1 evaluacion reservada,m1-fit-2; cohorte 9 m11->m12,PASS ejecutada una sola vez; decision sostenida,"run 39b49fbf…; QID 01c8e7fe…; B3 y docs/informe/03"
+M1 contenido de staging vs manifiesto,m1-liab-v1,PASS identico en filas entidades nulos ceros y suma,"8 876 560 filas; 790 580 entidades; 0 nulos; 286 679 ceros; suma 27 878 375.5445"

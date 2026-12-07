@@ -99,24 +99,26 @@ Estados iniciales propuestos; actualizar después de bootstrap. `R=Ready`, `B=Ba
 
 | ID | Responsable | Estado | Depende para iniciar / cerrar | Resultado y pruebas |
 |---|---|---|---|---|
-| G0 | I2; I1 repo; I3 app | R | — | Identidades, saldo, grants, conexión, smoke cloud, repo |
-| G1 | I1 | R | Borrador durante G0; freeze tras acceso y runtime verificados | Contrato común ratificado |
-| D1 | I1 | B | Auditoría de solo lectura tras autorización de saldo/acceso G0; G1 para freeze | Ingesta/linaje, PIT, particiones, F2 |
-| O1 | I2 | B | G0 | Continuidad y oráculo F1, arquitectura |
-| U1 | I3 | B | Acceso y presupuesto G0; puede iniciar smoke durante G0, G1 para contrato | App cloud mínima, seguridad y contrato de consumo |
-| P1 | I2 | B | G1 | Pipeline y publicación versionada |
-| X0 | I2 | B | P1 mínimo + U1 + G1 | Primera integración remota con datos de control |
-| M1 | I1 | B | D1 + G1 | Modelo cuantitativo, referencia, F3-M1 |
-| M2 | I3 | B | D1 + G1 | Clasificación o segmentación, referencia, F3-M2 |
+| G0 | I2; I1 repo; I3 app | D | — | Identidades, saldo, grants, conexión, smoke cloud, repo |
+| G1 | I1 | D | Borrador durante G0; freeze tras acceso y runtime verificados | Contrato común ratificado (v0.1 integrado en `aa57d3f`) |
+| D1 | I1 | P | Auditoría de solo lectura tras autorización de saldo/acceso G0; G1 para freeze | Integrado en `main` (`7accac1`) como diagnóstico de solo lectura. Ingesta/linaje, PIT, particiones y caso testigo acreditados; **F2 PARTIAL** y el SQL genérico no acreditado en Snowflake |
+| O1 | I2 | R | G0 | Continuidad y oráculo F1; PR #5 listo para revisión final en `2072145` |
+| U1 | I3 | D | Acceso y presupuesto G0; puede iniciar smoke durante G0, G1 para contrato | Smoke PASS en ambos perfiles; integrado en `main` (`abca80f`) |
+| P1 | I2 | P | G1 | Pipeline y publicación base integrada en `main` (`ab42519`) como componente parcial; F4/F5/F9 y la convivencia M1/M2 en la vista vigente no se declaran |
+| X0 | I2 | B | P1 mínimo + U1 + G1 | Bloqueado por vista autorizada y `run_id` de I2; no iniciado |
+| M1 | I1 | P | D1 + G1 | Ejecución cloud terminada: ajuste, congelación y una evaluación reservada; decisión `EXPERIMENTAL_BASELINE_PREFERRED`. **Interfaz de scoring desplegada y verificada** (`V_M1_SCORING_INPUT`, `V_M1_FROZEN_COEFFICIENTS`, `SECURE`, `period_9` inalcanzable, `SELECT` a `R_AUDITOR`). Integración del PR #3 pendiente: I2 puso su conformidad condicionada a corregir las observaciones de I3 |
+| M2 | I3 | R | D1 + G1 | Interfaz V1 integrada en `main` (`8db7097`). V2 desplegada y verificada como interfaz (`period_9` meses 9–11, 263 939 filas, 89 361 entidades, `SECURE`, alcance 0, `SELECT` al rol consumidor); su seguimiento vive en el PR propio de V2. Freeze de I3 en `027b235` con hashes de código verificados; `config_hash` pendiente de la regla canónica. La evaluación final reservada no se ejecutó: es de I3 |
 | P2 | I2 | B | P1 + X0 + M1/M2 para cierre | Inferencia real, F4/F5/F9 |
-| U2 | I3 | B | U1 + G1; P2/O1 para cierre | Tablero integrado F1/F6/F8, F5 visible |
-| A1 | I1 | B | D1; G1 | Métrica/umbral de monitoreo |
+| U2 | I3 | R | U1 + G1; P2/O1 para cierre | Tablero integrado F1/F6/F8, F5 visible; F1 con K03/K04 conciliados |
+| A1 | I1 | R | D1; G1 | Definición mínima escrita en `docs/monitoreo/A1_definicion.md`; falta incorporación al flujo (I2) y demo de alerta (I3) |
 | A2 | I2 | B | A1 + P1 | Registro y alerta conectada al flujo |
 | A3 | I3 | B | A2 + U1 | F7 escenario y acción |
-| E1 | I1 | R | Desde inicio; cerrar M1/D1 | Informe, B2/B3, portada, rúbrica |
+| E1 | I1 | R | Desde inicio; cerrar M1/D1 | Informe, B2/B3, portada, rúbrica; B3 y §3 M1 cargados con resultados reales |
 | E2 | I2 | R | Desde inicio; cerrar P2 | Operación, B1/B4/B7, README reproducible |
 | E3 | I3 | R | Desde inicio; cerrar U2/M2/A3 | Tablero, B5/B6, checklist A y acceso |
 | Z1 | I1; los tres | B | Resultados anteriores | Integración final, 20 indicadores, defensa |
+
+Estados verificados el 2026-12-07 contra la evidencia publicada: `D`=Done con criterios cumplidos e integrado en `main` (o sin entrega que integrar), `P`=Parcial o ejecutado sin integrar, `R`=Ready/en curso, `B`=Backlog. `U1` está `D` porque su smoke se integró en `main` (`abca80f`); `M1` sigue `P` porque la ejecución cloud terminó pero la integración está pendiente. `M2` — en curso: interfaz V1 integrada en `main` (`8db7097`) y su documentación vive en su propio PR. `M1` cierra con una sola reserva en `M1_HOLDOUT_EVALS` y un solo informe; `D1` conserva F2 no ejecutada y no se presenta como aprobada por conteo de filas.
 
 ### G0 — acceso y arranque (I2 coordina; los tres ejecutan)
 **Acción:** §2 y §4. I1 publica repo seguro y, cuando I2 autorice cómputo, inicia diagnóstico de disponibilidad temporal D1; I3 prueba app cloud real mínima con dos identidades en paralelo (subtarea U1, no esperar G0 Done); I2 verifica saldo, roles y espacios. Primer bloque 30–60 min: registrar estado de los tres riesgos; G1 borrador en paralelo, freeze de interfaz en sesión objetivo de 20–30 min, no ratificar campos sin verificar. **Aceptación:** tres conexiones independientes, acceso a misma baseline cerrada, escritura aislada, presupuesto y vigencia verificados, repo accesible y capacidad de ramas, ejecución remota mínima identificada, app de prueba abierta y control de acceso mínimo acreditado. Un bloqueo específico se registra BLOCKED/PARTIAL, no satisface G0; otros frentes seguros pueden avanzar sin declarar G0 completo. Registrar evidencia privada con identidad y QID/ID; publicar resumen sanitizado. Si faltan grants, I2 resuelve; no otorgar ACCOUNTADMIN a los agentes.
