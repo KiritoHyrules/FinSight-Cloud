@@ -12,10 +12,14 @@ CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_OPERATION_REGISTRY (
   model_task          VARCHAR       NOT NULL,
   model_version       VARCHAR       NOT NULL,
   entity_key          VARCHAR       NOT NULL,
-  prediction_at       TIMESTAMP_NTZ NOT NULL,
+  prediction_at       TIMESTAMP_NTZ,
   horizon             VARCHAR       NOT NULL,
   input_cut           VARCHAR       NOT NULL,
   dataset_version     VARCHAR       NOT NULL,
+  instant_kind        VARCHAR       DEFAULT 'DATE_VERIFIED',
+  axis_version        VARCHAR,
+  prediction_cohort   NUMBER,
+  prediction_month    NUMBER,
   input_hash          VARCHAR       NOT NULL,
   first_seen_at       TIMESTAMP_NTZ NOT NULL
 );
@@ -28,11 +32,15 @@ CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE (
   model_task          VARCHAR       NOT NULL,
   model_version       VARCHAR       NOT NULL,
   entity_key          VARCHAR       NOT NULL,
-  prediction_at       TIMESTAMP_NTZ NOT NULL,
+  prediction_at       TIMESTAMP_NTZ,
   horizon             VARCHAR       NOT NULL,
   input_cut           VARCHAR       NOT NULL,
   dataset_version     VARCHAR       NOT NULL,
   generated_at        TIMESTAMP_NTZ NOT NULL,
+  instant_kind        VARCHAR       DEFAULT 'DATE_VERIFIED',
+  axis_version        VARCHAR,
+  prediction_cohort   NUMBER,
+  prediction_month    NUMBER,
   result_kind         VARCHAR       NOT NULL,
   result_num          FLOAT,
   result_label        VARCHAR,
@@ -47,10 +55,11 @@ CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE (
   CONSTRAINT O2_CAND_KIND_CHK CHECK (result_kind IN ('QUANTITATIVE', 'CLASS', 'SEGMENT'))
 );
 
--- Publicados: historial inmutable. publication_scope separa consumo real (CONSUMER)
--- de control sintético (CONTROL); solo CONSUMER puede llegar a la vista de I3.
+-- Publicados: historial inmutable. publication_scope separa consumo real (CONSUMER),
+-- control sintético X0 (CONTROL) y experimental ordinal (EXPERIMENTAL_ORDINAL);
+-- solo CONSUMER puede llegar a la vista de I3.
 -- Contrato G1: status='PUBLISHED'; use_status IN ('OPERATIVE','EXPERIMENTAL').
--- CONSUMER operativo usa OPERATIVE; CONTROL/experimental usa EXPERIMENTAL.
+-- CONSUMER operativo usa OPERATIVE; CONTROL (X0) y EXPERIMENTAL_ORDINAL usan EXPERIMENTAL.
 CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED (
   publication_id          VARCHAR       NOT NULL,
   publication_scope       VARCHAR       NOT NULL,
@@ -60,11 +69,15 @@ CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED (
   model_task              VARCHAR       NOT NULL,
   model_version           VARCHAR       NOT NULL,
   entity_key              VARCHAR       NOT NULL,
-  prediction_at           TIMESTAMP_NTZ NOT NULL,
+  prediction_at           TIMESTAMP_NTZ,
   horizon                 VARCHAR       NOT NULL,
   input_cut               VARCHAR       NOT NULL,
   dataset_version         VARCHAR       NOT NULL,
   generated_at            TIMESTAMP_NTZ NOT NULL,
+  instant_kind            VARCHAR       DEFAULT 'DATE_VERIFIED',
+  axis_version            VARCHAR,
+  prediction_cohort       NUMBER,
+  prediction_month        NUMBER,
   result_kind             VARCHAR       NOT NULL,
   result_num              FLOAT,
   result_label            VARCHAR,
@@ -75,7 +88,7 @@ CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED (
   payload_hash            VARCHAR       NOT NULL,
   published_at            TIMESTAMP_NTZ NOT NULL,
   created_at              TIMESTAMP_NTZ NOT NULL,
-  CONSTRAINT O2_PUB_SCOPE_CHK CHECK (publication_scope IN ('CONSUMER', 'CONTROL')),
+  CONSTRAINT O2_PUB_SCOPE_CHK CHECK (publication_scope IN ('CONSUMER', 'CONTROL', 'EXPERIMENTAL_ORDINAL')),
   CONSTRAINT O2_PUB_STATUS_CHK CHECK (status = 'PUBLISHED'),
   CONSTRAINT O2_PUB_USE_CHK CHECK (use_status IN ('OPERATIVE', 'EXPERIMENTAL'))
 );
@@ -180,3 +193,71 @@ $$;
 CALL EXAMEN_G9.DEV_I2.O2_ENSURE_PUB_USE_CHECK();
 
 DROP PROCEDURE EXAMEN_G9.DEV_I2.O2_ENSURE_PUB_USE_CHECK();
+
+-- Migración idempotente para la ruta ordinal experimental (contratos/ORDINAL_EXTENSION.md):
+-- prediction_at deja de ser obligatorio (NULL en identidad ordinal) y se agrega la
+-- identidad ordinal. Los datos previos de v0.1 quedan como DATE_VERIFIED.
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_OPERATION_REGISTRY
+  ALTER COLUMN prediction_at DROP NOT NULL;
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
+  ALTER COLUMN prediction_at DROP NOT NULL;
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+  ALTER COLUMN prediction_at DROP NOT NULL;
+
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_OPERATION_REGISTRY
+  ADD COLUMN IF NOT EXISTS instant_kind VARCHAR DEFAULT 'DATE_VERIFIED';
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_OPERATION_REGISTRY
+  ADD COLUMN IF NOT EXISTS axis_version VARCHAR;
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_OPERATION_REGISTRY
+  ADD COLUMN IF NOT EXISTS prediction_cohort NUMBER;
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_OPERATION_REGISTRY
+  ADD COLUMN IF NOT EXISTS prediction_month NUMBER;
+
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
+  ADD COLUMN IF NOT EXISTS instant_kind VARCHAR DEFAULT 'DATE_VERIFIED';
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
+  ADD COLUMN IF NOT EXISTS axis_version VARCHAR;
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
+  ADD COLUMN IF NOT EXISTS prediction_cohort NUMBER;
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
+  ADD COLUMN IF NOT EXISTS prediction_month NUMBER;
+
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+  ADD COLUMN IF NOT EXISTS instant_kind VARCHAR DEFAULT 'DATE_VERIFIED';
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+  ADD COLUMN IF NOT EXISTS axis_version VARCHAR;
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+  ADD COLUMN IF NOT EXISTS prediction_cohort NUMBER;
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+  ADD COLUMN IF NOT EXISTS prediction_month NUMBER;
+
+UPDATE EXAMEN_G9.DEV_I2.O2_OPERATION_REGISTRY
+SET instant_kind = 'DATE_VERIFIED' WHERE instant_kind IS NULL;
+UPDATE EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
+SET instant_kind = 'DATE_VERIFIED' WHERE instant_kind IS NULL;
+UPDATE EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+SET instant_kind = 'DATE_VERIFIED' WHERE instant_kind IS NULL;
+
+-- Amplía el CHECK de alcance para incluir EXPERIMENTAL_ORDINAL sin validar el historial
+-- previo (que solo contiene CONSUMER/CONTROL).
+CREATE OR REPLACE PROCEDURE EXAMEN_G9.DEV_I2.O2_ENSURE_PUB_SCOPE_CHECK()
+RETURNS VARCHAR
+LANGUAGE SQL
+AS $$
+BEGIN
+  BEGIN
+    ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+      DROP CONSTRAINT O2_PUB_SCOPE_CHK;
+  EXCEPTION
+    WHEN OTHER THEN NULL;
+  END;
+  ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+    ADD CONSTRAINT O2_PUB_SCOPE_CHK
+    CHECK (publication_scope IN ('CONSUMER', 'CONTROL', 'EXPERIMENTAL_ORDINAL')) ENABLE NOVALIDATE;
+  RETURN 'OK';
+END;
+$$;
+
+CALL EXAMEN_G9.DEV_I2.O2_ENSURE_PUB_SCOPE_CHECK();
+
+DROP PROCEDURE EXAMEN_G9.DEV_I2.O2_ENSURE_PUB_SCOPE_CHECK();

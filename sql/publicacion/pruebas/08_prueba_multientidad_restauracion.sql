@@ -1,36 +1,47 @@
--- Prueba 8 · aislamiento multi-entidad y restauración gobernada/auditada.
--- Verifica que entidades y alcances distintos (CONSUMER vs CONTROL) no se mezclen ni
--- filtren datos al publicar o restaurar, y que O2_RESTORE_PUBLICATION:
---   a) resuelve exactamente la publicación apuntada (no la más reciente),
---   b) registra actor/rol, alcance, publication_id/operation_id anterior y nuevo,
---      marca is_restoration y motivo,
---   c) rechaza de forma fail-closed estados inválidos/no gobernados sin mover el puntero.
+-- Prueba 8 · publicación multi-entidad y restauración completa del conjunto.
+-- Publica un mismo run_id con varias entity_key bajo un único publication_id y exige
+-- que TODAS las entidades queden vigentes/visibles simultáneamente. Restaurar a una
+-- publicación anterior debe preservar el conjunto multi-entidad completo, con auditoría.
 -- Datos exclusivamente sintéticos (ME-TEST); limpia solo sus propias operaciones.
 
 SET ME_PREDICTION_AT = TO_TIMESTAMP_NTZ('2026-03-01T00:00:00');
 SET ME_GENERATED_AT = CURRENT_TIMESTAMP();
 SET ME_MODEL_VERSION = 'me-v1';
 SET ME_DS = 'ME-DS-20261207';
-SET ME_DT_C_A = TO_TIMESTAMP_NTZ('2026-03-01T00:00:01');
-SET ME_DT_C_B = TO_TIMESTAMP_NTZ('2026-03-01T00:00:02');
-SET ME_DT_K_A = TO_TIMESTAMP_NTZ('2026-03-01T00:00:03');
-SET ME_DT_K_B = TO_TIMESTAMP_NTZ('2026-03-01T00:00:04');
+SET ME_DT_V1 = TO_TIMESTAMP_NTZ('2026-03-01T00:00:01');
+SET ME_DT_V2 = TO_TIMESTAMP_NTZ('2026-03-01T00:00:02');
 SET ME_NULL_LABEL = NULL::VARCHAR;
 SET ME_NULL_SCORE = NULL::FLOAT;
 
-SET ME_HASH_C_A = (SELECT SHA2('ME-TEST|M1|me-v1|ME-C-A|2026-03-01T00:00:00Z|P1M|ME-C-A-C1|ME-DS-20261207', 256));
-SET ME_HASH_C_B = (SELECT SHA2('ME-TEST|M1|me-v1|ME-C-B|2026-03-01T00:00:00Z|P1M|ME-C-B-C1|ME-DS-20261207', 256));
-SET ME_HASH_K_A = (SELECT SHA2('ME-TEST|M1|me-v1|ME-K-A|2026-03-01T00:00:00Z|P1M|ME-K-A-C1|ME-DS-20261207', 256));
-SET ME_HASH_K_B = (SELECT SHA2('ME-TEST|M2|me-v1|ME-K-B|2026-03-01T00:00:00Z|P1M|ME-K-B-C1|ME-DS-20261207', 256));
+SET ME_RUN_V1 = 'RUN-ME-MULTI-V1-20261207';
+SET ME_RUN_V2 = 'RUN-ME-MULTI-V2-20261207';
 
-SET ME_OP_C_A = (SELECT EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID(
-  'M1', $ME_MODEL_VERSION, $ME_DS, 'ME-C-A-C1', $ME_PREDICTION_AT, 'P1M', $ME_HASH_C_A));
-SET ME_OP_C_B = (SELECT EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID(
-  'M1', $ME_MODEL_VERSION, $ME_DS, 'ME-C-B-C1', $ME_PREDICTION_AT, 'P1M', $ME_HASH_C_B));
-SET ME_OP_K_A = (SELECT EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID(
-  'M1', $ME_MODEL_VERSION, $ME_DS, 'ME-K-A-C1', $ME_PREDICTION_AT, 'P1M', $ME_HASH_K_A));
-SET ME_OP_K_B = (SELECT EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID(
-  'M2', $ME_MODEL_VERSION, $ME_DS, 'ME-K-B-C1', $ME_PREDICTION_AT, 'P1M', $ME_HASH_K_B));
+SET ME_HASH_A = (SELECT SHA2('ME-MULTI|M1|me-v1|ME-C-A|2026-03-01T00:00:00Z|P1M|ME-V1-C1|ME-DS-20261207', 256));
+SET ME_HASH_B = (SELECT SHA2('ME-MULTI|M1|me-v1|ME-C-B|2026-03-01T00:00:00Z|P1M|ME-V1-C1|ME-DS-20261207', 256));
+SET ME_HASH_C = (SELECT SHA2('ME-MULTI|M1|me-v1|ME-C-C|2026-03-01T00:00:00Z|P1M|ME-V1-C1|ME-DS-20261207', 256));
+SET ME_HASH_D = (SELECT SHA2('ME-MULTI|M1|me-v1|ME-C-D|2026-03-01T00:00:00Z|P1M|ME-V2-C1|ME-DS-20261207', 256));
+SET ME_HASH_E = (SELECT SHA2('ME-MULTI|M1|me-v1|ME-C-E|2026-03-01T00:00:00Z|P1M|ME-V2-C1|ME-DS-20261207', 256));
+
+SET ME_OP_A = (SELECT EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID(
+  'M1', $ME_MODEL_VERSION, $ME_DS, 'ME-V1-C1', $ME_PREDICTION_AT, 'P1M', $ME_HASH_A));
+SET ME_OP_B = (SELECT EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID(
+  'M1', $ME_MODEL_VERSION, $ME_DS, 'ME-V1-C1', $ME_PREDICTION_AT, 'P1M', $ME_HASH_B));
+SET ME_OP_C = (SELECT EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID(
+  'M1', $ME_MODEL_VERSION, $ME_DS, 'ME-V1-C1', $ME_PREDICTION_AT, 'P1M', $ME_HASH_C));
+SET ME_OP_D = (SELECT EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID(
+  'M1', $ME_MODEL_VERSION, $ME_DS, 'ME-V2-C1', $ME_PREDICTION_AT, 'P1M', $ME_HASH_D));
+SET ME_OP_E = (SELECT EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID(
+  'M1', $ME_MODEL_VERSION, $ME_DS, 'ME-V2-C1', $ME_PREDICTION_AT, 'P1M', $ME_HASH_E));
+
+-- Referencias de los otros alcances para probar no interferencia.
+SET ME_CONTROL_OP_BEFORE = (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+  WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONTROL');
+SET ME_CONTROL_LOCK_BEFORE = (SELECT lock_version FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+  WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONTROL');
+SET ME_ORDINAL_OP_BEFORE = (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+  WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'EXPERIMENTAL_ORDINAL');
+SET ME_ORDINAL_LOCK_BEFORE = (SELECT lock_version FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+  WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'EXPERIMENTAL_ORDINAL');
 
 -- Limpieza idempotente de corridas previas de esta prueba.
 UPDATE EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
@@ -48,252 +59,164 @@ SET pointer_state = 'GOVERNED_EMPTY',
     updated_at = CURRENT_TIMESTAMP(),
     lock_version = 0
 WHERE pointer_name = 'PREDICTIVE'
-  AND pointer_scope IN ('CONSUMER', 'CONTROL')
-  AND operation_id IN ($ME_OP_C_A, $ME_OP_C_B, $ME_OP_K_A, $ME_OP_K_B);
+  AND pointer_scope = 'CONSUMER'
+  AND (operation_id IN ($ME_OP_A, $ME_OP_B, $ME_OP_C, $ME_OP_D, $ME_OP_E)
+       OR publication_id IN (SELECT publication_id FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+                             WHERE run_id IN ($ME_RUN_V1, $ME_RUN_V2)));
 
 DELETE FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
-WHERE operation_id IN ($ME_OP_C_A, $ME_OP_C_B, $ME_OP_K_A, $ME_OP_K_B)
-   OR (is_restoration = TRUE AND restore_motive LIKE 'ME-TEST%');
+WHERE operation_id IN ($ME_OP_A, $ME_OP_B, $ME_OP_C, $ME_OP_D, $ME_OP_E)
+   OR (is_restoration = TRUE AND restore_motive LIKE 'ME-TEST%')
+   OR run_id IN ($ME_RUN_V1, $ME_RUN_V2);
 DELETE FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
-WHERE operation_id IN ($ME_OP_C_A, $ME_OP_C_B, $ME_OP_K_A, $ME_OP_K_B);
+WHERE run_id IN ($ME_RUN_V1, $ME_RUN_V2)
+   OR operation_id IN ($ME_OP_A, $ME_OP_B, $ME_OP_C, $ME_OP_D, $ME_OP_E);
 DELETE FROM EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
-WHERE operation_id IN ($ME_OP_C_A, $ME_OP_C_B, $ME_OP_K_A, $ME_OP_K_B);
+WHERE operation_id IN ($ME_OP_A, $ME_OP_B, $ME_OP_C, $ME_OP_D, $ME_OP_E);
 DELETE FROM EXAMEN_G9.DEV_I2.O2_OPERATION_REGISTRY
-WHERE operation_id IN ($ME_OP_C_A, $ME_OP_C_B, $ME_OP_K_A, $ME_OP_K_B);
+WHERE operation_id IN ($ME_OP_A, $ME_OP_B, $ME_OP_C, $ME_OP_D, $ME_OP_E);
 
--- Registro de candidatos: dos entidades CONSUMER y dos entidades CONTROL.
+-- Publicación V1: 3 entidades bajo un mismo run_id/publication_id.
 CALL EXAMEN_G9.DEV_I2.O2_REGISTER_CANDIDATE(
-  'RUN-ME-C-A-20261207', $ME_OP_C_A, 'M1', $ME_MODEL_VERSION, 'ME-C-A',
-  $ME_PREDICTION_AT, 'P1M', 'ME-C-A-C1', $ME_DS, $ME_GENERATED_AT,
+  $ME_RUN_V1, $ME_OP_A, 'M1', $ME_MODEL_VERSION, 'ME-C-A',
+  $ME_PREDICTION_AT, 'P1M', 'ME-V1-C1', $ME_DS, $ME_GENERATED_AT,
   'QUANTITATIVE', 10.1::FLOAT, $ME_NULL_LABEL, $ME_NULL_SCORE,
-  'CANDIDATE', 'EXPERIMENTAL', $ME_HASH_C_A
+  'CANDIDATE', 'EXPERIMENTAL', $ME_HASH_A
 );
 CALL EXAMEN_G9.DEV_I2.O2_REGISTER_CANDIDATE(
-  'RUN-ME-C-B-20261207', $ME_OP_C_B, 'M1', $ME_MODEL_VERSION, 'ME-C-B',
-  $ME_PREDICTION_AT, 'P1M', 'ME-C-B-C1', $ME_DS, $ME_GENERATED_AT,
+  $ME_RUN_V1, $ME_OP_B, 'M1', $ME_MODEL_VERSION, 'ME-C-B',
+  $ME_PREDICTION_AT, 'P1M', 'ME-V1-C1', $ME_DS, $ME_GENERATED_AT,
   'QUANTITATIVE', 20.2::FLOAT, $ME_NULL_LABEL, $ME_NULL_SCORE,
-  'CANDIDATE', 'EXPERIMENTAL', $ME_HASH_C_B
+  'CANDIDATE', 'EXPERIMENTAL', $ME_HASH_B
 );
 CALL EXAMEN_G9.DEV_I2.O2_REGISTER_CANDIDATE(
-  'RUN-ME-K-A-20261207', $ME_OP_K_A, 'M1', $ME_MODEL_VERSION, 'ME-K-A',
-  $ME_PREDICTION_AT, 'P1M', 'ME-K-A-C1', $ME_DS, $ME_GENERATED_AT,
+  $ME_RUN_V1, $ME_OP_C, 'M1', $ME_MODEL_VERSION, 'ME-C-C',
+  $ME_PREDICTION_AT, 'P1M', 'ME-V1-C1', $ME_DS, $ME_GENERATED_AT,
   'QUANTITATIVE', 30.3::FLOAT, $ME_NULL_LABEL, $ME_NULL_SCORE,
-  'CANDIDATE', 'EXPERIMENTAL', $ME_HASH_K_A
+  'CANDIDATE', 'EXPERIMENTAL', $ME_HASH_C
+);
+
+CALL EXAMEN_G9.DEV_I2.O2_PUBLISH_PUBLICATION(
+  $ME_RUN_V1, 'CONSUMER', $ME_DT_V1, 'OPERATIVE', FALSE
+);
+
+SET ME_PUB_V1 = (
+  SELECT MAX(publication_id) FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+  WHERE run_id = $ME_RUN_V1 AND publication_scope = 'CONSUMER'
+);
+
+SELECT
+  'TEST_8_MULTI_V1' AS TEST_ID,
+  $ME_PUB_V1 AS PUBLICATION_ID,
+  (SELECT publication_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS POINTER_PUBLICATION_ID,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE publication_id = $ME_PUB_V1) AS VIEW_ROWS,
+  (SELECT COUNT(DISTINCT entity_key) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE publication_id = $ME_PUB_V1) AS VIEW_ENTITIES,
+  (SELECT COUNT(DISTINCT publication_id) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE publication_id = $ME_PUB_V1) AS VIEW_PUBLICATIONS,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE publication_id = $ME_PUB_V1
+       AND operation_id IN ($ME_OP_A, $ME_OP_B, $ME_OP_C)) AS VIEW_EXPECTED_OPERATIONS,
+  IFF((SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+         WHERE publication_id = $ME_PUB_V1) = 3
+      AND (SELECT COUNT(DISTINCT entity_key) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+             WHERE publication_id = $ME_PUB_V1) = 3
+      AND (SELECT COUNT(DISTINCT publication_id) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+             WHERE publication_id = $ME_PUB_V1) = 1
+      AND (SELECT publication_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+             WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') = $ME_PUB_V1,
+      'PASS', 'FAIL') AS MULTI_ENTITY_V1_CHECK;
+
+-- Publicación V2: 2 entidades nuevas bajo otro run_id/publication_id.
+CALL EXAMEN_G9.DEV_I2.O2_REGISTER_CANDIDATE(
+  $ME_RUN_V2, $ME_OP_D, 'M1', $ME_MODEL_VERSION, 'ME-C-D',
+  $ME_PREDICTION_AT, 'P1M', 'ME-V2-C1', $ME_DS, $ME_GENERATED_AT,
+  'QUANTITATIVE', 40.4::FLOAT, $ME_NULL_LABEL, $ME_NULL_SCORE,
+  'CANDIDATE', 'EXPERIMENTAL', $ME_HASH_D
 );
 CALL EXAMEN_G9.DEV_I2.O2_REGISTER_CANDIDATE(
-  'RUN-ME-K-B-20261207', $ME_OP_K_B, 'M2', $ME_MODEL_VERSION, 'ME-K-B',
-  $ME_PREDICTION_AT, 'P1M', 'ME-K-B-C1', $ME_DS, $ME_GENERATED_AT,
-  'CLASS', NULL::FLOAT, 'HIGH'::VARCHAR, 0.91::FLOAT,
-  'CANDIDATE', 'EXPERIMENTAL', $ME_HASH_K_B
+  $ME_RUN_V2, $ME_OP_E, 'M1', $ME_MODEL_VERSION, 'ME-C-E',
+  $ME_PREDICTION_AT, 'P1M', 'ME-V2-C1', $ME_DS, $ME_GENERATED_AT,
+  'QUANTITATIVE', 50.5::FLOAT, $ME_NULL_LABEL, $ME_NULL_SCORE,
+  'CANDIDATE', 'EXPERIMENTAL', $ME_HASH_E
 );
 
--- Publica dos entidades CONSUMER; el puntero queda en la segunda (C-B).
-CALL EXAMEN_G9.DEV_I2.O2_PUBLISH_CANDIDATE(
-  $ME_OP_C_A, 'CONSUMER', $ME_DT_C_A, 'OPERATIVE', FALSE
-);
-CALL EXAMEN_G9.DEV_I2.O2_PUBLISH_CANDIDATE(
-  $ME_OP_C_B, 'CONSUMER', $ME_DT_C_B, 'OPERATIVE', FALSE
+CALL EXAMEN_G9.DEV_I2.O2_PUBLISH_PUBLICATION(
+  $ME_RUN_V2, 'CONSUMER', $ME_DT_V2, 'OPERATIVE', FALSE
 );
 
-SET ME_PUB_C_A = (
+SET ME_PUB_V2 = (
   SELECT MAX(publication_id) FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
-  WHERE operation_id = $ME_OP_C_A AND publication_scope = 'CONSUMER'
+  WHERE run_id = $ME_RUN_V2 AND publication_scope = 'CONSUMER'
 );
-SET ME_PUB_C_B = (
-  SELECT MAX(publication_id) FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
-  WHERE operation_id = $ME_OP_C_B AND publication_scope = 'CONSUMER'
-);
-
-SELECT
-  'TEST_8_CONSUMER_ENTITIES' AS TEST_ID,
-  (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS POINTER_OP,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-     WHERE dataset_version = $ME_DS) AS VIEW_ROWS_DATASET,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-     WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_C_A) AS C_A_ROWS,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-     WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_C_B) AS C_B_ROWS,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-     WHERE dataset_version = $ME_DS) AS CONTROL_VIEW_ROWS,
-  IFF((SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-         WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') = $ME_OP_C_B
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-             WHERE dataset_version = $ME_DS) = 1
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-             WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_C_A) = 0
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-             WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_C_B) = 1
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-             WHERE dataset_version = $ME_DS) = 0,
-      'PASS', 'FAIL') AS CONSUMER_ENTITY_ISOLATION_CHECK;
-
--- Restauración CONSUMER de C-B a C-A: solo C-A debe quedar visible.
-CALL EXAMEN_G9.DEV_I2.O2_RESTORE_PUBLICATION(
-  'CONSUMER', $ME_PUB_C_A, $ME_OP_C_A, 'ME-TEST restore consumer C-B -> C-A'
-);
-
-SELECT
-  'TEST_8_RESTORE_CONSUMER' AS TEST_ID,
-  (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS POINTER_OP,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-     WHERE dataset_version = $ME_DS) AS VIEW_ROWS_DATASET,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-     WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_C_A) AS C_A_ROWS,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-     WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_C_B) AS C_B_ROWS,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
-     WHERE operation_id = $ME_OP_C_A AND outcome = 'RESTORED'
-       AND pointer_scope = 'CONSUMER' AND is_restoration = TRUE) AS RESTORE_AUDIT_ROWS,
-  (SELECT MAX(previous_publication_id) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
-     WHERE operation_id = $ME_OP_C_A AND outcome = 'RESTORED') AS PREVIOUS_PUBLICATION_ID,
-  (SELECT MAX(new_publication_id) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
-     WHERE operation_id = $ME_OP_C_A AND outcome = 'RESTORED') AS NEW_PUBLICATION_ID,
-  (SELECT MAX(previous_operation_id) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
-     WHERE operation_id = $ME_OP_C_A AND outcome = 'RESTORED') AS PREVIOUS_OPERATION_ID,
-  IFF((SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-         WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') = $ME_OP_C_A
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-             WHERE dataset_version = $ME_DS) = 1
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-             WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_C_A) = 1
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-             WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_C_B) = 0,
-      'PASS', 'FAIL') AS RESTORE_CONSUMER_CHECK,
-  IFF((SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
-        WHERE operation_id = $ME_OP_C_A AND outcome = 'RESTORED'
-          AND pointer_scope = 'CONSUMER' AND is_restoration = TRUE
-          AND previous_publication_id = $ME_PUB_C_B
-          AND new_publication_id = $ME_PUB_C_A
-          AND previous_operation_id = $ME_OP_C_B) = 1,
-      'PASS', 'FAIL') AS RESTORE_AUDIT_CHECK;
-
--- Publica dos entidades CONTROL; no debe mover el puntero CONSUMER ni la vista operativa.
-SET ME_CONSUMER_OP_BEFORE = (
+SET ME_PTR_OP_V2 = (
   SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
   WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER'
 );
-SET ME_CONSUMER_VERSION_BEFORE = (
-  SELECT lock_version FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-  WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER'
-);
-
-CALL EXAMEN_G9.DEV_I2.O2_PUBLISH_CANDIDATE(
-  $ME_OP_K_A, 'CONTROL', $ME_DT_K_A, 'EXPERIMENTAL', FALSE
-);
-CALL EXAMEN_G9.DEV_I2.O2_PUBLISH_CANDIDATE(
-  $ME_OP_K_B, 'CONTROL', $ME_DT_K_B, 'EXPERIMENTAL', FALSE
-);
-
-SET ME_PUB_K_A = (
-  SELECT MAX(publication_id) FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
-  WHERE operation_id = $ME_OP_K_A AND publication_scope = 'CONTROL'
-);
-SET ME_PUB_K_B = (
-  SELECT MAX(publication_id) FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
-  WHERE operation_id = $ME_OP_K_B AND publication_scope = 'CONTROL'
-);
 
 SELECT
-  'TEST_8_CONTROL_ENTITIES' AS TEST_ID,
-  (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONTROL') AS CONTROL_POINTER_OP,
-  (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS CONSUMER_POINTER_OP,
-  (SELECT lock_version FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS CONSUMER_VERSION,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-     WHERE dataset_version = $ME_DS) AS CONTROL_VIEW_ROWS_DATASET,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-     WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_K_A) AS K_A_CONTROL_ROWS,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-     WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_K_B) AS K_B_CONTROL_ROWS,
+  'TEST_8_MULTI_V2' AS TEST_ID,
+  $ME_PUB_V2 AS PUBLICATION_ID,
   (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-     WHERE dataset_version = $ME_DS) AS OPERATIVE_ROWS_DATASET,
+     WHERE publication_id = $ME_PUB_V2) AS VIEW_ROWS,
   (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-     WHERE dataset_version = $ME_DS AND entity_key IN ('ME-K-A', 'ME-K-B')) AS CONTROL_LEAK_TO_OPERATIVE,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_EXPERIMENTAL_PUBLISHED
-     WHERE dataset_version = $ME_DS) AS EXPERIMENTAL_CATALOG_ROWS,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_EXPERIMENTAL_PUBLISHED
-     WHERE dataset_version NOT LIKE 'X0-%' AND model_task = 'M2'
-       AND entity_key = 'ME-K-B') AS EXPERIMENTAL_M2_ROWS,
-  IFF((SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-         WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') = $ME_CONSUMER_OP_BEFORE
-      AND (SELECT lock_version FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-             WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') = $ME_CONSUMER_VERSION_BEFORE
-      AND (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-             WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONTROL') = $ME_OP_K_B
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-             WHERE dataset_version = $ME_DS) = 1
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-             WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_K_A) = 0
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-             WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_K_B) = 1
+     WHERE publication_id = $ME_PUB_V1) AS PREVIOUS_PUBLICATION_ROWS,
+  IFF((SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+         WHERE publication_id = $ME_PUB_V2) = 2
       AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-             WHERE dataset_version = $ME_DS) = 1
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-             WHERE dataset_version = $ME_DS AND entity_key IN ('ME-K-A', 'ME-K-B')) = 0
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_EXPERIMENTAL_PUBLISHED
-             WHERE dataset_version = $ME_DS) = 2,
-      'PASS', 'FAIL') AS CONTROL_ENTITY_ISOLATION_CHECK;
+             WHERE publication_id = $ME_PUB_V1) = 0
+      AND (SELECT publication_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+             WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') = $ME_PUB_V2,
+      'PASS', 'FAIL') AS MULTI_ENTITY_V2_CHECK;
 
--- Restauración CONTROL de K-B a K-A sin alterar el puntero CONSUMER.
+-- Restauración a V1: debe volver el conjunto completo de 3 entidades (no solo una).
 CALL EXAMEN_G9.DEV_I2.O2_RESTORE_PUBLICATION(
-  'CONTROL', $ME_PUB_K_A, $ME_OP_K_A, 'ME-TEST restore control K-B -> K-A'
+  'CONSUMER', $ME_PUB_V1, NULL, 'ME-TEST restore multi V2 -> V1'
 );
 
 SELECT
-  'TEST_8_RESTORE_CONTROL' AS TEST_ID,
-  (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONTROL') AS CONTROL_POINTER_OP,
-  (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS CONSUMER_POINTER_OP,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-     WHERE dataset_version = $ME_DS) AS CONTROL_VIEW_ROWS_DATASET,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-     WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_K_A) AS K_A_CONTROL_ROWS,
-  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-     WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_K_B) AS K_B_CONTROL_ROWS,
+  'TEST_8_RESTORE_MULTI' AS TEST_ID,
+  (SELECT publication_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS POINTER_PUBLICATION_ID,
   (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-     WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_C_A) AS CONSUMER_ROWS_STILL_VISIBLE,
+     WHERE publication_id = $ME_PUB_V1) AS V1_ROWS,
+  (SELECT COUNT(DISTINCT entity_key) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE publication_id = $ME_PUB_V1) AS V1_ENTITIES,
+  (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+     WHERE publication_id = $ME_PUB_V2) AS V2_ROWS,
   (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
-     WHERE operation_id = $ME_OP_K_A AND outcome = 'RESTORED'
-       AND pointer_scope = 'CONTROL' AND is_restoration = TRUE) AS RESTORE_AUDIT_ROWS,
+     WHERE outcome = 'RESTORED' AND pointer_scope = 'CONSUMER'
+       AND is_restoration = TRUE AND restore_motive LIKE 'ME-TEST%') AS RESTORE_AUDIT_ROWS,
   (SELECT MAX(previous_publication_id) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
-     WHERE operation_id = $ME_OP_K_A AND outcome = 'RESTORED') AS PREVIOUS_PUBLICATION_ID,
+     WHERE outcome = 'RESTORED' AND restore_motive LIKE 'ME-TEST%') AS PREVIOUS_PUBLICATION_ID,
   (SELECT MAX(new_publication_id) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
-     WHERE operation_id = $ME_OP_K_A AND outcome = 'RESTORED') AS NEW_PUBLICATION_ID,
-  IFF((SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-         WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONTROL') = $ME_OP_K_A
-      AND (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-             WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') = $ME_CONSUMER_OP_BEFORE
-      AND (SELECT lock_version FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-             WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') = $ME_CONSUMER_VERSION_BEFORE
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-             WHERE dataset_version = $ME_DS) = 1
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-             WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_K_A) = 1
-      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL
-             WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_K_B) = 0
+     WHERE outcome = 'RESTORED' AND restore_motive LIKE 'ME-TEST%') AS NEW_PUBLICATION_ID,
+  IFF((SELECT publication_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+         WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') = $ME_PUB_V1
       AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
-             WHERE dataset_version = $ME_DS AND operation_id = $ME_OP_C_A) = 1,
-      'PASS', 'FAIL') AS RESTORE_CONTROL_CHECK,
+             WHERE publication_id = $ME_PUB_V1) = 3
+      AND (SELECT COUNT(DISTINCT entity_key) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+             WHERE publication_id = $ME_PUB_V1) = 3
+      AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE
+             WHERE publication_id = $ME_PUB_V2) = 0,
+      'PASS', 'FAIL') AS RESTORE_MULTI_ENTITY_CHECK,
   IFF((SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
-        WHERE operation_id = $ME_OP_K_A AND outcome = 'RESTORED'
-          AND pointer_scope = 'CONTROL' AND is_restoration = TRUE
-          AND previous_publication_id = $ME_PUB_K_B
-          AND new_publication_id = $ME_PUB_K_A
-          AND previous_operation_id = $ME_OP_K_B) = 1,
+         WHERE outcome = 'RESTORED' AND pointer_scope = 'CONSUMER'
+           AND is_restoration = TRUE AND restore_motive LIKE 'ME-TEST%'
+           AND previous_publication_id = $ME_PUB_V2
+           AND new_publication_id = $ME_PUB_V1
+           AND previous_operation_id = $ME_PTR_OP_V2) = 1,
       'PASS', 'FAIL') AS RESTORE_AUDIT_CHECK;
 
--- Fail-closed: objetivo de otro alcance, motivo vacío, objetivo inexistente y
--- estado de puntero no gobernado. En todos los casos el puntero CONSUMER no cambia.
+-- Fail-closed: objetivo de otro alcance, motivo vacío, objetivo inexistente y estado
+-- de puntero no gobernado. El puntero CONSUMER no debe moverse.
 CALL EXAMEN_G9.DEV_I2.O2_RESTORE_PUBLICATION(
-  'CONSUMER', $ME_PUB_K_A, $ME_OP_K_A, 'ME-TEST cross-scope should fail'
+  'CONTROL', $ME_PUB_V2, NULL, 'ME-TEST cross-scope should fail'
 );
 CALL EXAMEN_G9.DEV_I2.O2_RESTORE_PUBLICATION(
-  'CONSUMER', $ME_PUB_C_B, $ME_OP_C_B, '   '
+  'CONSUMER', $ME_PUB_V2, $ME_PTR_OP_V2, '   '
 );
 CALL EXAMEN_G9.DEV_I2.O2_RESTORE_PUBLICATION(
   'CONSUMER', '00000000-0000-0000-0000-000000000000', NULL, 'ME-TEST missing publication'
@@ -305,26 +228,56 @@ WHERE pointer_name = 'PREDICTIVE'
   AND pointer_scope = 'CONSUMER';
 
 CALL EXAMEN_G9.DEV_I2.O2_RESTORE_PUBLICATION(
-  'CONSUMER', $ME_PUB_C_B, $ME_OP_C_B, 'ME-TEST ungoverned state should fail'
+  'CONSUMER', $ME_PUB_V2, NULL, 'ME-TEST ungoverned state should fail'
 );
 
 SELECT
   'TEST_8_FAIL_CLOSED' AS TEST_ID,
   (SELECT pointer_state FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
      WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS CONSUMER_STATE,
-  (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS CONSUMER_POINTER_OP,
+  (SELECT publication_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS CONSUMER_POINTER_PUB,
   (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
      WHERE is_restoration = TRUE AND outcome = 'RESTORE_BLOCKED'
-       AND (operation_id IN ($ME_OP_C_A, $ME_OP_C_B, $ME_OP_K_A, $ME_OP_K_B)
-            OR restore_motive LIKE 'ME-TEST%')) AS BLOCKED_AUDIT_ROWS,
+       AND (restore_motive LIKE 'ME-TEST%'
+            OR operation_id IN ($ME_OP_A, $ME_OP_B, $ME_OP_C, $ME_OP_D, $ME_OP_E))) AS BLOCKED_AUDIT_ROWS,
   IFF((SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
-        WHERE is_restoration = TRUE AND outcome = 'RESTORE_BLOCKED'
-          AND (operation_id IN ($ME_OP_C_A, $ME_OP_C_B, $ME_OP_K_A, $ME_OP_K_B)
-               OR restore_motive LIKE 'ME-TEST%')) >= 4, 'PASS', 'FAIL') AS BLOCKED_AUDIT_CHECK,
-  IFF((SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-        WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') = $ME_OP_C_A,
+         WHERE is_restoration = TRUE AND outcome = 'RESTORE_BLOCKED'
+           AND (restore_motive LIKE 'ME-TEST%'
+                OR operation_id IN ($ME_OP_A, $ME_OP_B, $ME_OP_C, $ME_OP_D, $ME_OP_E))) >= 4,
+      'PASS', 'FAIL') AS BLOCKED_AUDIT_CHECK,
+  IFF((SELECT publication_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+         WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') = $ME_PUB_V1,
       'PASS', 'FAIL') AS POINTER_UNCHANGED_CHECK;
+
+-- No interferencia: CONTROL y EXPERIMENTAL_ORDINAL conservan puntero y lock_version.
+SELECT
+  'TEST_8_SCOPE_ISOLATION' AS TEST_ID,
+  $ME_CONTROL_OP_BEFORE AS CONTROL_OP_BEFORE,
+  (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONTROL') AS CONTROL_OP_AFTER,
+  $ME_CONTROL_LOCK_BEFORE AS CONTROL_LOCK_BEFORE,
+  (SELECT lock_version FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONTROL') AS CONTROL_LOCK_AFTER,
+  $ME_ORDINAL_OP_BEFORE AS ORDINAL_OP_BEFORE,
+  (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'EXPERIMENTAL_ORDINAL') AS ORDINAL_OP_AFTER,
+  $ME_ORDINAL_LOCK_BEFORE AS ORDINAL_LOCK_BEFORE,
+  (SELECT lock_version FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'EXPERIMENTAL_ORDINAL') AS ORDINAL_LOCK_AFTER,
+  IFF((SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+         WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONTROL')
+        IS NOT DISTINCT FROM $ME_CONTROL_OP_BEFORE
+      AND (SELECT lock_version FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+             WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONTROL')
+        IS NOT DISTINCT FROM $ME_CONTROL_LOCK_BEFORE
+      AND (SELECT operation_id FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+             WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'EXPERIMENTAL_ORDINAL')
+        IS NOT DISTINCT FROM $ME_ORDINAL_OP_BEFORE
+      AND (SELECT lock_version FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+             WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'EXPERIMENTAL_ORDINAL')
+        IS NOT DISTINCT FROM $ME_ORDINAL_LOCK_BEFORE,
+      'PASS', 'FAIL') AS SCOPE_ISOLATION_CHECK;
 
 -- Recupera el estado gobernado y limpia exclusivamente los datos sintéticos ME-TEST.
 UPDATE EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
@@ -342,18 +295,21 @@ SET pointer_state = 'GOVERNED_EMPTY',
     updated_at = CURRENT_TIMESTAMP(),
     lock_version = 0
 WHERE pointer_name = 'PREDICTIVE'
-  AND pointer_scope IN ('CONSUMER', 'CONTROL')
-  AND operation_id IN ($ME_OP_C_A, $ME_OP_C_B, $ME_OP_K_A, $ME_OP_K_B);
+  AND pointer_scope = 'CONSUMER'
+  AND (operation_id IN ($ME_OP_A, $ME_OP_B, $ME_OP_C, $ME_OP_D, $ME_OP_E)
+       OR publication_id IN ($ME_PUB_V1, $ME_PUB_V2));
 
 DELETE FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT
-WHERE operation_id IN ($ME_OP_C_A, $ME_OP_C_B, $ME_OP_K_A, $ME_OP_K_B)
-   OR (is_restoration = TRUE AND restore_motive LIKE 'ME-TEST%');
+WHERE operation_id IN ($ME_OP_A, $ME_OP_B, $ME_OP_C, $ME_OP_D, $ME_OP_E)
+   OR (is_restoration = TRUE AND restore_motive LIKE 'ME-TEST%')
+   OR run_id IN ($ME_RUN_V1, $ME_RUN_V2);
 DELETE FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
-WHERE operation_id IN ($ME_OP_C_A, $ME_OP_C_B, $ME_OP_K_A, $ME_OP_K_B);
+WHERE run_id IN ($ME_RUN_V1, $ME_RUN_V2)
+   OR operation_id IN ($ME_OP_A, $ME_OP_B, $ME_OP_C, $ME_OP_D, $ME_OP_E);
 DELETE FROM EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
-WHERE operation_id IN ($ME_OP_C_A, $ME_OP_C_B, $ME_OP_K_A, $ME_OP_K_B);
+WHERE operation_id IN ($ME_OP_A, $ME_OP_B, $ME_OP_C, $ME_OP_D, $ME_OP_E);
 DELETE FROM EXAMEN_G9.DEV_I2.O2_OPERATION_REGISTRY
-WHERE operation_id IN ($ME_OP_C_A, $ME_OP_C_B, $ME_OP_K_A, $ME_OP_K_B);
+WHERE operation_id IN ($ME_OP_A, $ME_OP_B, $ME_OP_C, $ME_OP_D, $ME_OP_E);
 
 SELECT
   'TEST_8_FINAL_STATE' AS TEST_ID,
@@ -365,4 +321,6 @@ SELECT
   (SELECT pointer_state FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
      WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONSUMER') AS CONSUMER_STATE,
   (SELECT pointer_state FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
-     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONTROL') AS CONTROL_STATE;
+     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'CONTROL') AS CONTROL_STATE,
+  (SELECT pointer_state FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+     WHERE pointer_name = 'PREDICTIVE' AND pointer_scope = 'EXPERIMENTAL_ORDINAL') AS ORDINAL_STATE;

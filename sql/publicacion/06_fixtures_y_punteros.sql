@@ -86,7 +86,7 @@ WHEN NOT MATCHED THEN INSERT (
 MERGE INTO EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER t
 USING (
   SELECT 'PREDICTIVE' AS pointer_name, column1 AS pointer_scope
-  FROM VALUES ('CONSUMER'), ('CONTROL')
+  FROM VALUES ('CONSUMER'), ('CONTROL'), ('EXPERIMENTAL_ORDINAL')
 ) s
   ON t.pointer_name = s.pointer_name
  AND t.pointer_scope = s.pointer_scope
