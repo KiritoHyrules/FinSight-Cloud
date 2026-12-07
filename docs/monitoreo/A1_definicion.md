@@ -1,19 +1,53 @@
 # A1 · Monitoreo mínimo del flujo de publicación
 
-Sin infraestructura nueva: todo se calcula con consultas de solo lectura sobre objetos que ya existen en `DEV_I2` (`O2_PREDICTIVE_POINTER`, `O2_SCORING_PUBLISHED`, `O2_OPERATION_AUDIT`). No se crean tareas, alertas ni servicios.
+Sin infraestructura nueva: todo se calcula con consultas de solo lectura sobre objetos que ya existen en `DEV_I1` (elegibilidad) y `DEV_I2` (publicación y punteros). No se crean tareas, alertas ni servicios.
 
-## Métricas, umbral, responsable y acción
+## Escenario de aceptación de F7: alerta de cobertura
 
-| Métrica | Cómo se mide | Umbral | Por qué ese umbral | Responsable | Acción ante incumplimiento |
-|---|---|---|---|---|---|
-| **Cobertura de la publicación** | filas publicadas vigentes ÷ población elegible declarada para esa tarea, corte y horizonte | ≥ 0,95 | La cobertura observada fue 0,992582 en la prueba reservada de M1 y 1,0 en validación; caer por debajo de 0,95 implica que la población elegible o el ACL cambiaron, no que el modelo empeoró | I2 (publicación) | Bloquear la promoción y conservar el puntero anterior; reportar la diferencia por corte |
-| **Antigüedad del corte publicado** | horas entre `published_at` de la publicación vigente y el instante de consulta | ≤ 24 h | La cadencia del examen es diaria; pasadas 24 h la publicación no representa el corte que el tablero muestra | I3 (consumo) | Mostrar «Predicción no disponible por antigüedad» en la tarea afectada; el descriptivo sigue visible |
-| **Integridad de la publicación** | filas cuyo `payload_hash` no coincide con el recómputo canónico, más claves lógicas duplicadas | = 0 | Es integridad, no estadística: una sola fila alterada o duplicada invalida el consumo | I1 (contrato) / I2 (ejecución) | Retirar la publicación del puntero y auditar; no se sirve una publicación con integridad rota |
-| **Cumplimiento del tipo de resultado** | para `QUANTITATIVE`, filas con `result_num` nulo; para `CLASS`/`SEGMENT`, filas con `result_label` vacío | = 0 | El contrato G1 prohíbe ambos casos; un valor nulo se mostraría como cero o como etiqueta vacía | I1 | Bloquear la publicación; reportar el corte y la operación |
-| **Sin resultados servidos a rol no autorizado** | intentos con resultado distinto de éxito en `O2_OPERATION_AUDIT` para el rol consumidor | = 0 | Un solo acceso indebido es un incidente de seguridad, no una tasa | I2 | Revocar, revisar el ACL y registrar el intento en la evidencia privada |
+Es el escenario principal, porque el resto de las métricas son guardas de integridad y esta es la única que detecta una degradación real del flujo.
 
-## Cómo se conecta con el examen
+**Definición.** Cobertura de la publicación = filas publicadas vigentes ÷ población elegible de la misma tarea, corte y horizonte.
 
-- **F7 (escenario y acción)**: la acción no es un texto aspiracional; cada métrica tiene un efecto observable en el tablero o en la publicación (bloquear, marcar no disponible, retirar).
-- **A2 (registro y alerta)**: la incorporación al flujo es de I2; la demostración de la alerta, de I3. Esta definición no crea infraestructura: usa las tablas de publicación que ya existen y una consulta de verificación.
-- **A1 no mide desempeño del modelo.** El modelo M1 quedó `EXPERIMENTAL_BASELINE_PREFERRED`; monitorear su MAE fuera de la ventana reservada requeriría etiquetas maduras que no están acreditadas. Se monitorea el flujo que publica, que es lo que el examen puede exigir con evidencia.
+**El denominador es independiente de lo publicado.** Se cuenta desde la fuente, nunca desde la tabla de publicación:
+
+- **M1**: entidades con `SAVINGS_LAG0` no nulo en la cohorte y el mes de predicción de la corrida, proyectadas desde `M1_FEATURES` (o la vista de elegibilidad autorizada). Es el mismo criterio que usó el ajuste, así que el denominador no puede crecer porque el pipeline publique más filas.
+- **M2**: entidades con los tres meses consecutivos observados de la ventana, contadas desde `V_M2_SAVINGS_INPUT_V1`. El denominador sale de la interfaz de ahorro, no de la publicación.
+
+Si el denominador saliera de la tabla publicada, la métrica sería siempre 1,0 y no detectaría nada. Esa es la razón de la separación.
+
+| Umbral | Justificación | Responsable | Acción |
+|---|---|---|---|
+| ≥ 0,95 | La cobertura observada fue 0,992582 en la prueba reservada de M1 y 1,0 en validación. Por debajo de 0,95 la causa es cambio de población, de ACL o de ventana, no una degradación del modelo | I2 (publicación) | Bloquear la promoción, conservar el puntero anterior y reportar la diferencia por cohorte. No se publica parcial: se publica completo o no se publica |
+
+**Demostración (I3).** Una consulta que devuelva la violación y una selección que la muestre alcanzan para F7. No hace falta un servicio nuevo ni una tarea programada.
+
+## Antigüedad: dos cosas distintas
+
+No son la misma y no se sustituyen.
+
+| Métrica | Qué mide | Umbral | Acción |
+|---|---|---|---|
+| **Antigüedad de publicación** | horas desde `published_at` de la publicación vigente | ≤ 24 h | Marcar la publicación como añeja en el tablero; el descriptivo sigue visible |
+| **Antigüedad real de los datos** | horas desde el corte de origen (`observed_at` del puntero de continuidad o el registro del manifiesto del dataset), **no** desde `published_at` | ≤ 24 h, o la que declare el corte | Mostrar «Predicción no disponible por antigüedad de datos» aunque la publicación sea reciente |
+
+Un `published_at` nuevo **no** acredita datos recientes: republicar el mismo corte actualiza la primera métrica y deja la segunda igual. Presentar lo segundo como lo primero sería el error clásico de frescura, y el tablero no debe cometerlo.
+
+## Acceso: denegado no es indebido
+
+| Concepto | Qué es | Cómo se mide | Qué implica |
+|---|---|---|---|
+| Acceso **denegado** | un perfil intentó leer fuera de su ámbito y recibió cero filas o un error de autorización | conteo de intentos en `O2_OPERATION_AUDIT` | Es el control funcionando. Se registra como evidencia de que el ACL actúa; **no** es un incidente ni una filtración |
+| Acceso **indebido efectivo** | filas que un perfil no autorizado efectivamente obtuvo | verificación explícita: la vista devuelve cero filas para el perfil restringido sobre el segmento reservado | Un solo caso es incidente de seguridad: revocar, revisar ACL y registrar en evidencia privada |
+
+El umbral del acceso indebido efectivo es **cero**, y se verifica con una prueba, no con un conteo de intentos. Un intento rechazado nunca se presenta como filtración; una métrica de intentos tampoco prueba que el aislamiento funcione.
+
+## Guardas de integridad (no son desempeño)
+
+| Métrica | Umbral | Responsable | Acción |
+|---|---|---|---|
+| `payload_hash` que no recompone + claves lógicas duplicadas | = 0 | I1 (contrato) / I2 (ejecución) | Retirar del puntero y auditar |
+| `result_num` nulo en `QUANTITATIVE`; `result_label` vacío en `CLASS`/`SEGMENT` | = 0 | I1 | Bloquear la publicación |
+
+## Lo que A1 no mide
+
+No mide el MAE de M1 fuera de la ventana reservada. No hay etiquetas maduras acreditadas después de esa ventana, así que monitorear desempeño sería inventar evidencia. M1 quedó `EXPERIMENTAL_BASELINE_PREFERRED`; se monitorea el flujo que publica, que es lo que se puede probar hoy.
