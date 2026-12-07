@@ -1,7 +1,10 @@
--- M1: build the model dataset with labels physically separated from features.
--- Features and labels live in different tables on purpose: scoring reads only
--- M1_FEATURES. The label is joined only inside fit/evaluation, and only for the
--- month the horizon actually observes.
+-- M1 / dataset build. Runs AFTER the load is verified by 10_ingest.sql.
+--
+-- Features and labels are physically separate: M1_FEATURES carries no objective.
+-- The join lives only in M1_EVALUATION, which only fit and evaluation read.
+--
+-- The build refuses to run once a freeze exists. Rebuilding a frozen dataset would
+-- silently invalidate every artifact that points at it, which is worse than failing.
 
 USE ROLE R_BI_ANALYST;
 USE WAREHOUSE WH_PC4;
@@ -10,86 +13,100 @@ USE SCHEMA DEV_I1;
 
 ALTER SESSION SET QUERY_TAG = 'FINSIGHT_I1_M1_DATASET';
 
--- Cohorts are ordered by business step only. No calendar date is invented:
--- the source has no verifiable period-to-date mapping (see docs/informe/02).
-CREATE OR REPLACE TABLE M1_PARTITIONS (
-  PERIOD TEXT NOT NULL PRIMARY KEY,
-  PHASE  TEXT NOT NULL,
-  ORDINAL NUMBER(2,0) NOT NULL
-);
+CREATE OR REPLACE PROCEDURE EXAMEN_G9.DEV_I1.M1_BUILD_DATASET()
+RETURNS STRING
+LANGUAGE SQL
+AS
+$$
+DECLARE
+  frozen NUMBER DEFAULT 0;
+  row_count NUMBER DEFAULT 0;
+BEGIN
+  SELECT COUNT(*) INTO :frozen FROM EXAMEN_G9.DEV_I1.M1_FREEZE;
+  IF (:frozen > 0) THEN
+    RETURN 'REFUSED: a frozen configuration exists. A new dataset needs a new version, not a rebuild.';
+  END IF;
 
-INSERT INTO M1_PARTITIONS (PERIOD, PHASE, ORDINAL) VALUES
-  ('period_1', 'TRAIN', 1),
-  ('period_2', 'TRAIN', 2),
-  ('period_3', 'TRAIN', 3),
-  ('period_4', 'TRAIN', 4),
-  ('period_5', 'TRAIN', 5),
-  ('period_6', 'TRAIN', 6),
-  ('period_7', 'VALIDATION', 7),
-  ('period_8', 'VALIDATION', 8),
-  ('period_9', 'TEST', 9);
+  SELECT COUNT(*) INTO :row_count FROM EXAMEN_G9.DEV_I1.M1_STG_SAVINGS;
+  IF (:row_count = 0) THEN
+    RETURN 'REFUSED: staging is empty. Load and verify before building the dataset.';
+  END IF;
 
--- Predictor side. Restricted to months 1..11 because a month-12 predictor has no
--- observable m+1 inside its own cohort, so it could never have a mature label.
--- SEGMENT is derived only from information available at the prediction instant.
-CREATE OR REPLACE TABLE M1_FEATURES AS
-SELECT
-  ID,
-  PERIOD,
-  MONTH                              AS PREDICTION_MONTH,
-  SAVINGS_INDEX                      AS SAVINGS_LAG0,
-  CASE WHEN SAVINGS_INDEX = 0 THEN 'ZERO_SAVINGS' ELSE 'POSITIVE_SAVINGS' END AS SEGMENT
-FROM M1_STG_SAVINGS
-WHERE MONTH BETWEEN 1 AND 11
-  AND SAVINGS_INDEX IS NOT NULL;
+  TRUNCATE TABLE EXAMEN_G9.DEV_I1.M1_FEATURES;
+  TRUNCATE TABLE EXAMEN_G9.DEV_I1.M1_LABELS;
 
--- Label side. Never joined to scoring input.
-CREATE OR REPLACE TABLE M1_LABELS AS
-SELECT
-  ID,
-  PERIOD,
-  MONTH           AS TARGET_MONTH,
-  SAVINGS_INDEX   AS TARGET_SAVINGS
-FROM M1_STG_SAVINGS
-WHERE MONTH BETWEEN 2 AND 12
-  AND SAVINGS_INDEX IS NOT NULL;
+  -- Predictor side: months 1..11 only, because month 12 has no observable next month
+  -- inside its own cohort. SEGMENT uses only information available at prediction time.
+  INSERT INTO EXAMEN_G9.DEV_I1.M1_FEATURES (ID, PERIOD, PREDICTION_MONTH, SAVINGS_LAG0, SEGMENT)
+  SELECT ID, PERIOD, MONTH, SAVINGS_INDEX,
+         CASE WHEN SAVINGS_INDEX = 0 THEN 'ZERO_SAVINGS' ELSE 'POSITIVE_SAVINGS' END
+  FROM EXAMEN_G9.DEV_I1.M1_STG_SAVINGS
+  WHERE MONTH BETWEEN 1 AND 11
+    AND SAVINGS_INDEX IS NOT NULL;
 
--- Single evaluation view. Only fit/evaluation may read it.
-CREATE OR REPLACE VIEW M1_EVALUATION AS
+  -- Label side: never joined to a scoring input.
+  INSERT INTO EXAMEN_G9.DEV_I1.M1_LABELS (ID, PERIOD, TARGET_MONTH, TARGET_SAVINGS)
+  SELECT ID, PERIOD, MONTH, SAVINGS_INDEX
+  FROM EXAMEN_G9.DEV_I1.M1_STG_SAVINGS
+  WHERE MONTH BETWEEN 2 AND 12
+    AND SAVINGS_INDEX IS NOT NULL;
+
+  RETURN 'BUILT: ' || (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I1.M1_FEATURES)::STRING
+         || ' feature rows, ' || (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I1.M1_LABELS)::STRING
+         || ' label rows.';
+END;
+$$;
+
+-- The phase grid is data, so selection is data too. A prediction belongs to a phase
+-- only when its cohort and its month are both inside that phase's grid; this is what
+-- keeps a period-6 month-12 row out of an ORDINAL_B validation window.
+CREATE OR REPLACE VIEW EXAMEN_G9.DEV_I1.M1_EVALUATION AS
 SELECT
   f.ID,
   f.PERIOD,
-  p.ORDINAL,
-  p.PHASE,
+  ph.PROTOCOL_VARIANT,
+  ph.PHASE,
   f.PREDICTION_MONTH,
   l.TARGET_MONTH,
   f.SAVINGS_LAG0 AS X,
   l.TARGET_SAVINGS AS Y,
   f.SEGMENT
-FROM M1_FEATURES f
-JOIN M1_LABELS l
-  ON l.ID = f.ID AND l.PERIOD = f.PERIOD
- AND l.TARGET_MONTH = f.PREDICTION_MONTH + 1
-JOIN M1_PARTITIONS p
-  ON p.PERIOD = f.PERIOD;
+FROM EXAMEN_G9.DEV_I1.M1_FEATURES f
+JOIN EXAMEN_G9.DEV_I1.M1_LABELS l
+  ON  l.ID = f.ID
+  AND l.PERIOD = f.PERIOD
+  AND l.TARGET_MONTH = f.PREDICTION_MONTH + 1
+JOIN EXAMEN_G9.DEV_I1.M1_PHASES ph
+  ON  ph.PERIOD = TO_NUMBER(SPLIT_PART(f.PERIOD, '_', 2))
+  AND f.PREDICTION_MONTH BETWEEN ph.MONTH_FROM AND ph.MONTH_TO;
 
--- Quality gate. Every count below must be read and recorded before fitting:
--- duplicate_keys must be 0, and non-finite / missing must be 0.
-CREATE OR REPLACE VIEW M1_QUALITY AS
+-- Fit input. TRAIN and VALIDATION only: TEST labels are not reachable from here, so a
+-- fit cannot leak them even by accident. The held-out partition is read exclusively by
+-- M1_EVALUATE_HOLDOUT, after a freeze exists.
+CREATE OR REPLACE VIEW EXAMEN_G9.DEV_I1.M1_FIT_INPUT AS
+SELECT * FROM EXAMEN_G9.DEV_I1.M1_EVALUATION
+WHERE PHASE IN ('TRAIN', 'VALIDATION');
+
+-- Raw quality facts per variant and phase. Candidates are every training-time pair
+-- the phase declares; eligible are the ones that survive the availability gates. A
+-- missing label therefore lowers coverage, it does not imply corruption.
+CREATE OR REPLACE VIEW EXAMEN_G9.DEV_I1.M1_QUALITY AS
 SELECT
-  p.PHASE,
-  COUNT(*)                                                   AS ELIGIBLE_PAIRS,
-  COUNT(DISTINCT f.ID || '|' || f.PERIOD || '|' || f.PREDICTION_MONTH) AS DISTINCT_KEYS,
-  COUNT(*) - COUNT(DISTINCT f.ID || '|' || f.PERIOD || '|' || f.PREDICTION_MONTH) AS DUPLICATE_KEYS,
-  SUM(CASE WHEN f.SAVINGS_LAG0 IS NULL THEN 1 ELSE 0 END)    AS NULL_FEATURES,
-  SUM(CASE WHEN e.Y IS NULL THEN 1 ELSE 0 END)               AS NULL_LABELS,
-  SUM(CASE WHEN f.SAVINGS_LAG0 = 0 THEN 1 ELSE 0 END)        AS ZERO_FEATURES,
-  SUM(CASE WHEN f.SAVINGS_LAG0 < 0 THEN 1 ELSE 0 END)        AS NEGATIVE_FEATURES,
-  COUNT(DISTINCT f.ID)                                        AS ENTITIES
-FROM M1_FEATURES f
-JOIN M1_PARTITIONS p ON p.PERIOD = f.PERIOD
-LEFT JOIN M1_EVALUATION e
-  ON e.ID = f.ID AND e.PERIOD = f.PERIOD AND e.PREDICTION_MONTH = f.PREDICTION_MONTH
-WHERE p.PHASE IN ('TRAIN', 'VALIDATION', 'TEST')
-GROUP BY p.PHASE
-ORDER BY p.PHASE;
+  e.PROTOCOL_VARIANT,
+  e.PHASE,
+  COUNT(*)                                                              AS ELIGIBLE_PAIRS,
+  COUNT(DISTINCT e.ID || '|' || e.PERIOD || '|' || e.PREDICTION_MONTH)  AS DISTINCT_KEYS,
+  COUNT(*) - COUNT(DISTINCT e.ID || '|' || e.PERIOD || '|' || e.PREDICTION_MONTH)
+                                                                        AS DUPLICATE_KEYS,
+  SUM(CASE WHEN e.X IS NULL THEN 1 ELSE 0 END)                          AS NULL_FEATURES,
+  SUM(CASE WHEN e.Y IS NULL THEN 1 ELSE 0 END)                          AS NULL_LABELS,
+  SUM(CASE WHEN e.X = 0 THEN 1 ELSE 0 END)                              AS ZERO_FEATURES,
+  SUM(CASE WHEN e.X < 0 THEN 1 ELSE 0 END)                              AS NEGATIVE_FEATURES,
+  SUM(CASE WHEN e.X::STRING IN ('NaN','Infinity','-Infinity') THEN 1 ELSE 0 END)
+                                                                        AS NON_FINITE_FEATURES,
+  SUM(CASE WHEN e.Y::STRING IN ('NaN','Infinity','-Infinity') THEN 1 ELSE 0 END)
+                                                                        AS NON_FINITE_LABELS,
+  COUNT(DISTINCT e.ID)                                                  AS ENTITIES
+FROM EXAMEN_G9.DEV_I1.M1_EVALUATION e
+GROUP BY e.PROTOCOL_VARIANT, e.PHASE
+ORDER BY e.PROTOCOL_VARIANT, e.PHASE;

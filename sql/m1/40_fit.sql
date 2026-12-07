@@ -1,0 +1,238 @@
+-- M1 / fit. TRAIN for parameters, VALIDATION for the comparison, and nothing else.
+--
+-- There is no holdout flag here on purpose. The previous design computed TEST metrics
+-- and discarded them afterwards, which is not isolation: the labels were read. Here the
+-- fit can only see M1_FIT_INPUT, a view that physically excludes TEST.
+--
+-- Nothing in this file replaces an evidence row.
+
+USE ROLE R_BI_ANALYST;
+USE WAREHOUSE WH_PC4;
+USE DATABASE EXAMEN_G9;
+USE SCHEMA DEV_I1;
+
+ALTER SESSION SET QUERY_TAG = 'FINSIGHT_I1_M1_FIT_DDL';
+
+CREATE OR REPLACE PROCEDURE EXAMEN_G9.DEV_I1.M1_FIT(
+  DATASET_VERSION  STRING,
+  PROTOCOL_VARIANT STRING,
+  FEATURE_COLUMN   STRING
+)
+RETURNS STRING
+LANGUAGE PYTHON
+RUNTIME_VERSION = '3.11'
+PACKAGES = ('snowflake-snowpark-python')
+HANDLER = 'run'
+AS
+$$
+import hashlib
+import json
+
+PROCEDURE_VERSION = 'm1-fit-2'
+PRIMARY_METRIC = 'MAE'
+ACCEPTANCE = {
+    'phase': 'VALIDATION',
+    'primary_metric': 'MAE',
+    'comparison': 'model_mae_strictly_below_persistence_mae',
+    'population': 'identical eligible rows for model and baseline',
+    'if_met': 'EXPERIMENTAL_ADOPTED',
+    'if_missed': 'EXPERIMENTAL_BASELINE_PREFERRED',
+}
+
+
+def run(session, dataset_version, protocol_variant, feature_column):
+    if not feature_column:
+        raise ValueError('A single approved feature column is required.')
+    if protocol_variant not in ('ORDINAL_A', 'ORDINAL_B'):
+        raise ValueError('Unknown protocol variant: ' + str(protocol_variant))
+
+    manifest = session.sql(
+        'SELECT SHA256 FROM EXAMEN_G9.DEV_I1.M1_MANIFEST WHERE DATASET_VERSION = ?',
+        params=[dataset_version],
+    ).collect()
+    if not manifest:
+        raise ValueError('No manifest for dataset_version ' + str(dataset_version))
+    dataset_hash = manifest[0].as_dict()['SHA256']
+
+    phases = {
+        row.as_dict()['PHASE']: row.as_dict()['PERIODS']
+        for row in session.sql(
+            """
+            SELECT PHASE, LISTAGG(PERIOD, ',') WITHIN GROUP (ORDER BY PERIOD) AS PERIODS
+            FROM EXAMEN_G9.DEV_I1.M1_PHASES
+            WHERE PROTOCOL_VARIANT = ?
+            GROUP BY PHASE
+            """,
+            params=[protocol_variant],
+        ).collect()
+    }
+
+    config = {
+        'model_task': 'M1',
+        'protocol': 'ORDINAL_EXPERIMENTAL',
+        'protocol_variant': protocol_variant,
+        'dataset_version': dataset_version,
+        'dataset_hash': dataset_hash,
+        'feature_columns': [feature_column],
+        'primary_metric': PRIMARY_METRIC,
+        'estimator': 'univariate_ols_with_persistence_baseline',
+        'acceptance': ACCEPTANCE,
+        'windows': phases,
+        'procedure_version': PROCEDURE_VERSION,
+    }
+    digest = hashlib.sha256(
+        json.dumps(config, sort_keys=True).encode('utf-8')
+    ).hexdigest()
+
+    # TRAIN only, through the view that cannot see TEST.
+    stats = session.sql(
+        """
+        WITH t AS (
+          SELECT X, Y FROM EXAMEN_G9.DEV_I1.M1_FIT_INPUT
+          WHERE PROTOCOL_VARIANT = ? AND PHASE = 'TRAIN'
+        ), m AS (
+          SELECT COUNT(*) AS N, AVG(X) AS AX, AVG(Y) AS AY FROM t
+        )
+        SELECT m.N, m.AX, m.AY,
+               SUM((t.X - m.AX) * (t.Y - m.AY)) AS SXY,
+               SUM((t.X - m.AX) * (t.X - m.AX)) AS SXX
+        FROM t CROSS JOIN m
+        GROUP BY m.N, m.AX, m.AY
+        """,
+        params=[protocol_variant],
+    ).collect()[0].as_dict()
+
+    n_train = int(stats['N'] or 0)
+    if n_train < 2:
+        raise ValueError('Need at least two eligible TRAIN rows.')
+    sxx = float(stats['SXX'] or 0.0)
+    if sxx == 0.0:
+        raise ValueError('TRAIN feature has no variance; the fit is undefined.')
+    slope = float(stats['SXY']) / sxx
+    intercept = float(stats['AY']) - slope * float(stats['AX'])
+
+    # VALIDATION only. Same rows for model and baseline, per segment and overall.
+    metrics = session.sql(
+        """
+        SELECT SEGMENT, N, MODEL_MAE, PERSISTENCE_MAE
+        FROM (
+          SELECT SEGMENT, COUNT(*) AS N,
+                 AVG(ABS(? * X + ? - Y)) AS MODEL_MAE,
+                 AVG(ABS(X - Y))          AS PERSISTENCE_MAE
+          FROM EXAMEN_G9.DEV_I1.M1_FIT_INPUT
+          WHERE PROTOCOL_VARIANT = ? AND PHASE = 'VALIDATION'
+          GROUP BY GROUPING SETS ((SEGMENT), ())
+        )
+        """,
+        params=[slope, intercept, protocol_variant],
+    ).collect()
+
+    overall = None
+    per_segment = []
+    for row in metrics:
+        record = row.as_dict()
+        if record['SEGMENT'] is None:
+            overall = record
+        else:
+            per_segment.append(record)
+    if overall is None or int(overall['N'] or 0) == 0:
+        raise ValueError('No eligible VALIDATION rows; the comparison cannot be made.')
+
+    acceptance = (
+        ACCEPTANCE['if_met']
+        if float(overall['MODEL_MAE']) < float(overall['PERSISTENCE_MAE'])
+        else ACCEPTANCE['if_missed']
+    )
+
+    run_id = session.sql('SELECT UUID_STRING()').collect()[0][0]
+    session_id = session.sql('SELECT CURRENT_SESSION()').collect()[0][0]
+    query_tag = 'FINSIGHT_I1_M1_FIT_RUN'
+    session.sql('ALTER SESSION SET QUERY_TAG = ?', params=[query_tag]).collect()
+    last_query_id = session.sql('SELECT LAST_QUERY_ID()').collect()[0][0]
+
+    session.sql(
+        """
+        INSERT INTO EXAMEN_G9.DEV_I1.M1_RUNS
+          (RUN_ID, EXECUTED_AT, DATASET_VERSION, CONFIG_HASH, PROCEDURE_VERSION,
+           PROTOCOL, PROTOCOL_VARIANT, USE_STATUS, PHASE_EVALUATED, HOLDOUT_READ,
+           N_TRAIN, N_VALIDATION, N_TEST, SLOPE, INTERCEPT, SESSION_ID, QUERY_TAG,
+           LAST_QUERY_ID)
+        VALUES (?, SYSDATE(), ?, ?, ?, 'ORDINAL_EXPERIMENTAL', ?, 'EXPERIMENTAL',
+                'VALIDATION', FALSE, ?, ?, 0, ?, ?, ?, ?, ?)
+        """,
+        params=[run_id, dataset_version, digest, PROCEDURE_VERSION, protocol_variant,
+                n_train, int(overall['N']), slope, intercept, session_id, query_tag,
+                last_query_id],
+    ).collect()
+
+    session.sql(
+        """
+        INSERT INTO EXAMEN_G9.DEV_I1.M1_METRICS
+          (RUN_ID, PHASE, SEGMENT, N, MODEL_MAE, PERSISTENCE_MAE, ACCEPTANCE)
+        VALUES (?, 'VALIDATION', NULL, ?, ?, ?, ?)
+        """,
+        params=[run_id, int(overall['N']), float(overall['MODEL_MAE']),
+                float(overall['PERSISTENCE_MAE']), acceptance],
+    ).collect()
+    for record in per_segment:
+        session.sql(
+            """
+            INSERT INTO EXAMEN_G9.DEV_I1.M1_METRICS
+              (RUN_ID, PHASE, SEGMENT, N, MODEL_MAE, PERSISTENCE_MAE, ACCEPTANCE)
+            VALUES (?, 'VALIDATION', ?, ?, ?, ?, ?)
+            """,
+            params=[run_id, record['SEGMENT'], int(record['N']),
+                    float(record['MODEL_MAE']), float(record['PERSISTENCE_MAE']),
+                    acceptance],
+        ).collect()
+
+    artifact = {
+        'model_task': 'M1',
+        'dataset_version': dataset_version,
+        'dataset_hash': dataset_hash,
+        'feature_columns': [feature_column],
+        'slope': slope,
+        'intercept': intercept,
+        'config_hash': digest,
+        'protocol': 'ORDINAL_EXPERIMENTAL',
+        'protocol_variant': protocol_variant,
+        'use_status': 'EXPERIMENTAL',
+        'acceptance': acceptance,
+        'procedure_version': PROCEDURE_VERSION,
+        'holdout_evaluated': False,
+    }
+    artifact['model_version'] = 'm1-ols-{}-{}-{}'.format(
+        dataset_version, digest[:12], PROCEDURE_VERSION)
+
+    session.sql(
+        """
+        INSERT INTO EXAMEN_G9.DEV_I1.M1_ARTIFACTS
+          (RUN_ID, MODEL_VERSION, CONFIG_HASH, DATASET_HASH, CODE_VERSION, ARTIFACT)
+        SELECT ?, ?, ?, ?, ?, PARSE_JSON(?)
+        """,
+        params=[run_id, artifact['model_version'], digest, dataset_hash,
+                PROCEDURE_VERSION, json.dumps(artifact, sort_keys=True)],
+    ).collect()
+
+    return json.dumps({
+        'run_id': run_id,
+        'config_hash': digest,
+        'model_version': artifact['model_version'],
+        'dataset_hash': dataset_hash,
+        'protocol_variant': protocol_variant,
+        'use_status': 'EXPERIMENTAL',
+        'holdout_read': False,
+        'slope': slope,
+        'intercept': intercept,
+        'n_train': n_train,
+        'n_validation': int(overall['N']),
+        'validation': {
+            'model_mae': float(overall['MODEL_MAE']),
+            'persistence_mae': float(overall['PERSISTENCE_MAE']),
+            'acceptance': acceptance,
+            'by_segment': per_segment,
+        },
+        'query_tag': query_tag,
+        'last_query_id_after_run_insert': last_query_id,
+    }, sort_keys=True, default=str)
+$$;

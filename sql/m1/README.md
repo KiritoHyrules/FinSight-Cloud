@@ -1,42 +1,55 @@
 # sql/m1
 
-DDL y procedimiento de M1. **Nada de esto se ejecutó todavía**: la carga persistente en
-`EXAMEN_G9.DEV_I1` espera la autorización de I2.
+DDL y procedimientos de M1. **Nada de esto se ejecutó todavía**: la carga persistente en
+`EXAMEN_G9.DEV_I1` espera la autorización de I2 (Issue #4).
 
-Orden estricto:
+## Orden estricto
 
-| Archivo | Qué hace |
-|---|---|
-| `10_stage.sql` | File format GZIP/CSV, stage y tabla `M1_STG_SAVINGS` con PK `(ID, PERIOD, MONTH)` |
-| `20_dataset.sql` | `M1_PARTITIONS`, `M1_FEATURES`, `M1_LABELS`, vista `M1_EVALUATION` y gate `M1_QUALITY` |
-| `30_fit.sql` | Tablas `M1_RUNS/M1_METRICS/M1_ARTIFACTS/M1_FREEZE` y procedimiento `M1_FIT` |
+Cada archivo supone que el anterior terminó bien, y el orquestador lo impone.
 
-Driver: `scripts/m1_remote.py` (verifica hash y exige referencia de autorización).
+| Archivo | Qué hace | Idempotente |
+|---|---|---|
+| `00_bootstrap.sql` | File format, stage, staging, manifiesto, fases, tablas derivadas, tablas de evidencia | Sí, `IF NOT EXISTS`, sin `CREATE OR REPLACE` sobre evidencia |
+| `01_manifest.sql` | Registra conteos y hashes medidos, y las grillas de fase A y B | Sí, `MERGE` |
+| `10_ingest.sql` | `COPY INTO` y verificación de carga (filas, grano, entidades, nulos, meses, períodos) | Acumulativo; `ON_ERROR = ABORT_STATEMENT` |
+| `20_dataset.sql` | `M1_BUILD_DATASET` (TRUNCATE + INSERT), vistas `M1_EVALUATION`, `M1_FIT_INPUT`, `M1_QUALITY` | Sí; **se niega** si ya existe un freeze |
+| `30_gate.sql` | `M1_QUALITY_GATE`: lanza error ante cualquier incumplimiento | Sí |
+| `40_fit.sql` | `M1_FIT`: TRAIN + VALIDATION, vía `M1_FIT_INPUT`, que no ve TEST | Sí (agrega filas) |
+| `41_freeze.sql` | `M1_FREEZE_CONFIG`: una fila por dataset, ligada a artefacto, dataset y código | Sí (falla si ya hay freeze) |
+| `50_holdout.sql` | `M1_EVALUATE_HOLDOUT`: puntúa el artefacto congelado, sin reajustar | Una selección; auditorías aparte |
+
+Driver: `scripts/m1_remote.py --stage {bootstrap,register,upload,ingest,build,gate,fit,freeze,holdout,all}`.
+`all` llega hasta el freeze y **nunca** incluye el holdout.
 
 ## Garantías del diseño
 
-- **Etiquetas separadas físicamente.** `M1_FEATURES` no contiene el objetivo; la unión vive
-  solo en `M1_EVALUATION`, que únicamente leen ajuste y evaluación.
-- **Sin fechas inventadas.** `M1_PARTITIONS` guarda ordinal de negocio, no calendario.
-- **Freeze real.** `M1_FIT(..., evaluate_holdout => TRUE)` falla si no existe una fila en
-  `M1_FREEZE` con el `config_hash` calculado. El hash se obtiene con
-  `evaluate_holdout => FALSE` y se congela con una decisión humana.
-- **Regímenes separados en el motor.** `PROTOCOL = 'DATE_VERIFIED'` se rechaza: hoy no hay
-  fechas verificables y no se simulan.
-- **Misma población.** Modelo y persistencia se puntúan en la misma consulta y sobre las
-  mismas filas elegibles; la cobertura se lee de `M1_QUALITY`.
+- **Orden real.** No se construyen features antes de verificar la carga: `M1_BUILD_DATASET`
+  se niega con staging vacío y el orquestador se detiene si las filas cargadas no coinciden
+  con el manifiesto.
+- **Sin fuga de TEST en el ajuste.** `M1_FIT` lee `M1_FIT_INPUT`, una vista que excluye TEST.
+  Ya no existe el patrón de calcular métricas con `PHASE IN ('VALIDATION','TEST')` y
+  descartarlas después: las etiquetas de prueba no se leen.
+- **Puerta ejecutable.** `M1_QUALITY_GATE` distingue candidatos de pares elegibles: una
+  etiqueta ausente es una exclusión cuantificada; un duplicado, un nulo de feature o un
+  conteo que no reconcilia con el manifiesto son fallos y detienen el flujo.
+- **Evidencia preservada.** `M1_FREEZE`, `M1_RUNS`, `M1_METRICS`, `M1_ARTIFACTS` y
+  `M1_HOLDOUT_EVALS` se crean con `IF NOT EXISTS` y solo reciben `INSERT`. Una segunda
+  corrida agrega filas; no reemplaza la configuración congelada.
+- **Una sola selección.** La clave primaria de `M1_HOLDOUT_EVALS` `(config_hash, purpose,
+  audit_id)` impide una segunda pasada de selección. Las auditorías exigen identificador y
+  reutilizan el artefacto sin modificarlo.
+- **Sin fechas inventadas.** `M1_PHASES` guarda cohortes y meses, no calendario.
 
-## Secuencia de ejecución (cuando esté autorizado)
+## Secuencia (cuando esté autorizado)
 
 ```
-snow sql -c finsight_i1_rsa -f sql/m1/10_stage.sql
-snow sql -c finsight_i1_rsa -f sql/m1/20_dataset.sql
-snow sql -c finsight_i1_rsa -f sql/m1/30_fit.sql
-PUT file://<ruta>/m1_liabilities_savings.csv.gz @M1_STG_SAVINGS_STAGE AUTO_COMPRESS=FALSE;
-COPY INTO M1_STG_SAVINGS (PERIOD, MONTH, ID, SAVINGS_INDEX) FROM (...);
-SELECT * FROM M1_QUALITY;                       -- revisar antes de ajustar
-CALL M1_FIT('<dataset_version>', 'SAVINGS_LAG0', 'ORDINAL_EXPERIMENTAL', FALSE);
+python scripts/m1_remote.py --stage all \
+    --dataset-version m1-liab-v1 --file <ruta>/m1_liabilities_savings.csv.gz \
+    --sha256 81070218dbae0d14185456e6511b6e19f72748eba706de0885fb67f73c5756d1 \
+    --authorization "<referencia I2>" --protocol-variant ORDINAL_B --freeze-by ADOLFO_CANALES
+
+python scripts/m1_remote.py --stage holdout ... --holdout-freeze <config_hash>
 ```
 
-El último `CALL` imprime el `config_hash`. Se inserta en `M1_FREEZE` y solo entonces se
-llama con `TRUE`. Congelar después de mirar TEST anularía la prueba.
+El `config_hash` lo imprime el stage `fit`. Se congela con una decisión humana y solo
+entonces se llama al holdout. Congelar después de mirar TEST anularía la prueba.
