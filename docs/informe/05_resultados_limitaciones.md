@@ -54,12 +54,14 @@ Detalle y mapa de inserción en `docs/evidencias/CIERRE_Z1.md`.
 
 ## F8 — dos decisiones con trazabilidad numérica
 
-Ejecutadas por el participante autorizado en su sesión de Snowsight del 2026-12-07, con el tablero `210a05f` y CSV descargado por selección. Los valores provienen de esas selecciones; no se recalcularon.
+**Vigente (tablero `cb5c889`)**, ejecutadas por el participante autorizado en su sesión de Snowsight del 2026-12-07, con CSV original por selección.
 
-**Selección C1** — corte BI `period_1`, predicción ordinal cohorte 7 mes 11, ámbito completo: K03 = 0.530488, K04 = 0.04119201, M1 con índice medio estimado **3.221559** sobre **86 516** entidades. Decisión: revisión diagnóstica del comportamiento del ahorro, con M1 como experimental y la persistencia como referencia. CSV coincidente con la pantalla.
+**Selección C1** — corte BI `period_1`, cohorte 7 mes 11, ámbito U+V: K03 = **0.5**, K04 = **-0.01708536**, M1 con índice medio estimado **3.221559** sobre **86 516** entidades. Decisión: revisión diagnóstica del comportamiento del ahorro; M1 experimental y persistencia como referencia.
 
-**Selección C2** — mismo corte y filtros: K03 = 0.530488, K04 = 0.04095644, y M2 V1 con `INDEX_LOW` 29 408 (34.92 %), `INDEX_MID` 26 916 (31.96 %) e `INDEX_HIGH` 27 896 (33.12 %) sobre 84 220. Decisión: revisión exploratoria priorizando `INDEX_LOW`, sin equivalencia poblacional con el KPI descriptivo. CSV coincidente.
+**Selección C2** — mismo corte y filtros: K03 = **0.5**, K04 = **-0.07503620**, y M2 V1 con `INDEX_LOW` **29 408**, `INDEX_MID` **26 916** e `INDEX_HIGH` **27 896** sobre **84 220**. Decisión: revisión exploratoria priorizando `INDEX_LOW`, sin equivalencia poblacional con el KPI descriptivo.
 
-**Control de consistencia**: las tres participaciones suman 84 220 y sus porcentajes cierran. K03 de C2 y K04 de C2 coinciden con el oráculo de `sql/continuidad/README.md`; `INDEX_LOW` coincide con `docs/evidencias/O2_aceptacion_I2.md`. La leve diferencia entre K04 de C1 y C2 es la corrupción corregida entre cortes, no un cambio de método.
+Ambos CSV coincidieron con la pantalla y con los KPI gobernados. La conciliación de F1 registró una diferencia máxima de 2.93e-9 frente a la tolerancia de 1e-6.
 
-**Límite**: el corte BI y el eje ordinal se mantienen separados; no se afirma correspondencia de población entre ambos, y M1 y M2 siguen siendo experimentales.
+**Traza histórica**: la aceptación previa sobre `210a05f` había registrado C1 K03 0.530488 / K04 0.04119201 y C2 K03 0.530488 / K04 0.04095644. Esos valores corresponden a la versión anterior del tablero y se conservan en `B5` como fila histórica; no describen la versión vigente. El cambio es de versión gobernada del KPI, no de método.
+
+**Límite**: el corte BI y el eje ordinal siguen separados; no se afirma correspondencia de población entre ambos y M1/M2 permanecen experimentales.
