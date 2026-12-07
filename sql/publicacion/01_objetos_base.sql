@@ -49,6 +49,8 @@ CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE (
 
 -- Publicados: historial inmutable. publication_scope separa consumo real (CONSUMER)
 -- de control sintético (CONTROL); solo CONSUMER puede llegar a la vista de I3.
+-- Contrato G1: status='PUBLISHED'; use_status IN ('OPERATIVE','EXPERIMENTAL').
+-- CONSUMER operativo usa OPERATIVE; CONTROL/experimental usa EXPERIMENTAL.
 CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED (
   publication_id          VARCHAR       NOT NULL,
   publication_scope       VARCHAR       NOT NULL,
@@ -75,7 +77,7 @@ CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED (
   created_at              TIMESTAMP_NTZ NOT NULL,
   CONSTRAINT O2_PUB_SCOPE_CHK CHECK (publication_scope IN ('CONSUMER', 'CONTROL')),
   CONSTRAINT O2_PUB_STATUS_CHK CHECK (status = 'PUBLISHED'),
-  CONSTRAINT O2_PUB_USE_CHK CHECK (use_status = 'APPROVED')
+  CONSTRAINT O2_PUB_USE_CHK CHECK (use_status IN ('OPERATIVE', 'EXPERIMENTAL'))
 );
 
 -- Auditoría de intentos: append-only. Registra no-op, colisión, bloqueo y publicación.
@@ -107,8 +109,11 @@ CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_CONTINUITY_POINTER (
 );
 
 -- Puntero de publicación predictiva: independiente del descriptivo/BI.
+-- pointer_scope separa el puntero vigente de consumo (CONSUMER) del de control
+-- sintético (CONTROL). Cada alcance conserva su propia referencia y lock_version.
 CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER (
   pointer_name       VARCHAR       NOT NULL,
+  pointer_scope      VARCHAR,
   pointer_state      VARCHAR       NOT NULL,
   publication_scope  VARCHAR,
   operation_id       VARCHAR,
@@ -123,3 +128,35 @@ CREATE TABLE IF NOT EXISTS EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER (
   updated_at         TIMESTAMP_NTZ NOT NULL,
   lock_version       NUMBER        NOT NULL
 );
+
+-- Migración idempotente para instalaciones previas a G1/I3:
+-- 1) agrega pointer_scope al puntero predictivo y lo separa por alcance;
+-- 2) reemplaza el CHECK obsoleto use_status='APPROVED' por OPERATIVE/EXPERIMENTAL.
+ALTER TABLE EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+  ADD COLUMN IF NOT EXISTS pointer_scope VARCHAR;
+
+UPDATE EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+SET pointer_scope = COALESCE(publication_scope, 'CONSUMER')
+WHERE pointer_scope IS NULL;
+
+CREATE OR REPLACE PROCEDURE EXAMEN_G9.DEV_I2.O2_ENSURE_PUB_USE_CHECK()
+RETURNS VARCHAR
+LANGUAGE SQL
+AS $$
+BEGIN
+  BEGIN
+    ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+      DROP CONSTRAINT O2_PUB_USE_CHK;
+  EXCEPTION
+    WHEN OTHER THEN NULL;
+  END;
+  ALTER TABLE EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+    ADD CONSTRAINT O2_PUB_USE_CHK
+    CHECK (use_status IN ('OPERATIVE', 'EXPERIMENTAL')) ENABLE NOVALIDATE;
+  RETURN 'OK';
+END;
+$$;
+
+CALL EXAMEN_G9.DEV_I2.O2_ENSURE_PUB_USE_CHECK();
+
+DROP PROCEDURE EXAMEN_G9.DEV_I2.O2_ENSURE_PUB_USE_CHECK();

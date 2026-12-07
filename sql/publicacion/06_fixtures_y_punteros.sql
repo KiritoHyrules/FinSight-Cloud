@@ -80,12 +80,18 @@ WHEN NOT MATCHED THEN INSERT (
   CURRENT_TIMESTAMP(), CURRENT_TIMESTAMP()
 );
 
--- Puntero predictivo: arranca vacío; la publicación lo mueve sin tocar el BI.
+-- Puntero predictivo: un registro por alcance. Arranca vacío y la publicación
+-- mueve solo el alcance correspondiente (CONSUMER o CONTROL) sin tocar el BI ni
+-- el otro alcance. Así un puntero CONSUMER vigente nunca es reiniciado por X0.
 MERGE INTO EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER t
-USING (SELECT 'PREDICTIVE' AS pointer_name) s
+USING (
+  SELECT 'PREDICTIVE' AS pointer_name, column1 AS pointer_scope
+  FROM VALUES ('CONSUMER'), ('CONTROL')
+) s
   ON t.pointer_name = s.pointer_name
+ AND t.pointer_scope = s.pointer_scope
 WHEN NOT MATCHED THEN INSERT (
-  pointer_name, pointer_state, updated_at, lock_version
+  pointer_name, pointer_scope, pointer_state, updated_at, lock_version
 ) VALUES (
-  'PREDICTIVE', 'GOVERNED_EMPTY', CURRENT_TIMESTAMP(), 0
+  'PREDICTIVE', s.pointer_scope, 'GOVERNED_EMPTY', CURRENT_TIMESTAMP(), 0
 );
