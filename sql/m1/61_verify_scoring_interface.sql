@@ -41,7 +41,18 @@ FROM EXAMEN_G9.DEV_I1.V_M1_FROZEN_COEFFICIENTS;
 
 -- Expect zero rows before enabling consumption: only the owning role holds a privilege.
 -- After I2's authorization the expected result is exactly one more row for R_AUDITOR.
+-- Exact grantee set per view, not just a row count. Two authorised consumers.
 SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M1_SCORING_INPUT;
-SELECT * FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE "grantee_name" <> 'R_BI_ANALYST';
+SELECT COUNT(*) AS GRANT_ROWS,
+       COUNT_IF("grantee_name" NOT IN ('R_BI_ANALYST', 'R_AUDITOR', 'R_DEV_I2')) AS UNEXPECTED_GRANTS,
+       LISTAGG("grantee_name" || ':' || "privilege", ', ')
+         WITHIN GROUP (ORDER BY "grantee_name" || ':' || "privilege") AS GRANTS
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
+-- Expect UNEXPECTED_GRANTS = 0: the consumer role with the read privilege and the owner with ownership, R_DEV_I2:SELECT
 SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M1_FROZEN_COEFFICIENTS;
-SELECT * FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE "grantee_name" <> 'R_BI_ANALYST';
+SELECT COUNT(*) AS GRANT_ROWS,
+       COUNT_IF("grantee_name" NOT IN ('R_BI_ANALYST', 'R_AUDITOR', 'R_DEV_I2')) AS UNEXPECTED_GRANTS,
+       LISTAGG("grantee_name" || ':' || "privilege", ', ')
+         WITHIN GROUP (ORDER BY "grantee_name" || ':' || "privilege") AS GRANTS
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
+-- Expect UNEXPECTED_GRANTS = 0: the consumer role with the read privilege and the owner with ownership, R_DEV_I2:SELECT

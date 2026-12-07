@@ -76,10 +76,22 @@ WHERE m.DATASET_VERSION = 'm1-liab-v1';
 -- Expect zero rows from each audit before enabling consumption: only the owning
 -- role may hold a privilege. After I2 grants SELECT to R_AUDITOR, exactly one more
 -- row is expected and it must be that role.
+-- V2 stays reserved: only the owner and R_AUDITOR. R_DEV_I2 must appear here,
+-- so the allowed set deliberately excludes it.
 SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_INPUT_V2;
-SELECT * FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE "grantee_name" <> 'R_BI_ANALYST';
+SELECT COUNT(*) AS GRANT_ROWS,
+       COUNT_IF("grantee_name" NOT IN ('R_BI_ANALYST', 'R_AUDITOR')) AS UNEXPECTED_GRANTS,
+       LISTAGG("grantee_name" || ':' || "privilege", ', ')
+         WITHIN GROUP (ORDER BY "grantee_name" || ':' || "privilege") AS GRANTS
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
+-- Expect UNEXPECTED_GRANTS = 0: the consumer role with the read privilege and the owner with ownership
 SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_METADATA_V2;
-SELECT * FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE "grantee_name" <> 'R_BI_ANALYST';
+SELECT COUNT(*) AS GRANT_ROWS,
+       COUNT_IF("grantee_name" NOT IN ('R_BI_ANALYST', 'R_AUDITOR')) AS UNEXPECTED_GRANTS,
+       LISTAGG("grantee_name" || ':' || "privilege", ', ')
+         WITHIN GROUP (ORDER BY "grantee_name" || ':' || "privilege") AS GRANTS
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
+-- Expect UNEXPECTED_GRANTS = 0: the consumer role with the read privilege and the owner with ownership
 
 -- Expect zero rows outside the reserved scope. Month 12 and any other cohort are
 -- violations, never unknowns to skip, so negation goes through COALESCE.

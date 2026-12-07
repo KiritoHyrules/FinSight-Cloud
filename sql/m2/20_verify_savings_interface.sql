@@ -83,10 +83,22 @@ WHERE m.DATASET_VERSION = 'm1-liab-v1';
 -- goes to I2 to revoke; this file never revokes on its own.
 -- This is the pre-consumption state. After I2 grants the consumer role, the expected
 -- result is exactly one extra row: the role I2 names, with SELECT and nothing else.
+-- Exact grantee set per view, not just a row count. INPUT_V1 serves the two
+-- authorised consumers; METADATA_V1 stays with R_AUDITOR until I2 authorises more.
 SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_INPUT_V1;
-SELECT * FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE "grantee_name" <> 'R_BI_ANALYST';
+SELECT COUNT(*) AS GRANT_ROWS,
+       COUNT_IF("grantee_name" NOT IN ('R_BI_ANALYST', 'R_AUDITOR', 'R_DEV_I2')) AS UNEXPECTED_GRANTS,
+       LISTAGG("grantee_name" || ':' || "privilege", ', ')
+         WITHIN GROUP (ORDER BY "grantee_name" || ':' || "privilege") AS GRANTS
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
+-- Expect UNEXPECTED_GRANTS = 0: the consumer role with the read privilege and the owner with ownership, R_DEV_I2:SELECT
 SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_METADATA_V1;
-SELECT * FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE "grantee_name" <> 'R_BI_ANALYST';
+SELECT COUNT(*) AS GRANT_ROWS,
+       COUNT_IF("grantee_name" NOT IN ('R_BI_ANALYST', 'R_AUDITOR')) AS UNEXPECTED_GRANTS,
+       LISTAGG("grantee_name" || ':' || "privilege", ', ')
+         WITHIN GROUP (ORDER BY "grantee_name" || ':' || "privilege") AS GRANTS
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
+-- Expect UNEXPECTED_GRANTS = 0: the consumer role with the read privilege and the owner with ownership
 
 -- Expect zero rows outside this independently enumerated release scope.
 -- A NULL cohort or month is a violation, never an unknown to skip, so negation
