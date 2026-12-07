@@ -16,11 +16,14 @@ WITH training_stats AS (
     FROM M2_TRAIN_FEATURES f CROSS JOIN training_stats s
 ), ranked AS (
     SELECT savings_profile_index,
-           CUME_DIST() OVER (ORDER BY savings_profile_index) AS cumulative_share
+           COUNT(*) OVER (
+               ORDER BY savings_profile_index RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+           ) AS cumulative_n,
+           COUNT(*) OVER () AS population_n
     FROM indexed
 ), thresholds AS (
-    SELECT MIN(CASE WHEN cumulative_share >= 1.0 / 3 THEN savings_profile_index END) AS lower_cut,
-           MIN(CASE WHEN cumulative_share >= 2.0 / 3 THEN savings_profile_index END) AS upper_cut
+    SELECT MIN(CASE WHEN 3 * cumulative_n >= population_n THEN savings_profile_index END) AS lower_cut,
+           MIN(CASE WHEN 3 * cumulative_n >= 2 * population_n THEN savings_profile_index END) AS upper_cut
     FROM ranked
 )
 SELECT s.*, t.lower_cut, t.upper_cut
