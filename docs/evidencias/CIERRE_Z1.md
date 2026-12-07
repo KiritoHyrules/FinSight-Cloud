@@ -10,7 +10,7 @@ Estado del informe, matrices, rúbrica y trazabilidad con lo **ya integrado en `
 | 01 continuidad y decisión | base cargada; F1 en revisión de I2 | `docs/informe/01_continuidad_y_decision.md` |
 | 02 preparación temporal | ejecutada y con límites declarados; F2 `PARTIAL` | D1 integrado (`7accac1`) |
 | 03 comparación M1 | completa: VALIDATION y TEST, cobertura, segmentos, dos errores | `86a4d74` |
-| 03 comparación M2 | calibración y validación reales; evaluación reservada pendiente | `88cbee7` |
+| 03 comparación M2 | completa: ajuste, validación y evaluación reservada única, con `config_hash` recomputable | `cc6b966` |
 | 04 publicación y tablero | pipeline base y coexistencia integrados; tablero pendiente | `ab42519`, `02ad51a` |
 | 05 resultados y limitaciones | consolidado | este documento lo extiende |
 | Matrices B2, B3 (M1) | completas | `docs/matrices/` |
@@ -20,7 +20,6 @@ Estado del informe, matrices, rúbrica y trazabilidad con lo **ya integrado en `
 
 | Resultado que falta | Sección que lo recibe | Campo exacto |
 |---|---|---|
-| Manifiesto del pipeline real | 04 publicación, B4 y B7 | `publication_id`, tarea, corte, versión, huellas, población esperada y filas observadas |
 | Reconciliación X0 | B5 y B7 | qué `publication_id` corresponde a qué ejecución, con evidencia |
 | Aceptación del tablero | 04 tablero y B5/B6 | dos perfiles, exportación, selección reproducible |
 | Monitoreo integrado | `docs/monitoreo/A1_definicion.md` y B5 | alerta de cobertura demostrada; sin deriva de desempeño sin etiquetas maduras |
@@ -29,7 +28,7 @@ Estado del informe, matrices, rúbrica y trazabilidad con lo **ya integrado en `
 
 1. ~~Canonicalización del `config_hash` de M2~~ — **cumplido**: `frozen_config.py` reproduce `bbd2d792…` y el artefacto verifica por SHA-256 con normalización LF.
 2. ~~Evaluación reservada de M2~~ — **cumplido**: una sola ejecución, 86 420 de 89 361 elegibles (96.708855 %), 0.285327 frente a 0.086912, tres segmentos sobre el 5 %. M2 sigue `EXPERIMENTAL`.
-3. **Manifiesto del pipeline real** — I2.
+3. ~~Manifiesto del pipeline real~~ — **cumplido**: `docs/evidencias/MANIFIESTO_GOBERNADO_P2.md` con identidad, versiones, huellas, población, `run_id`, `publication_id` y conteos por etapa (`f5a6b90`).
 4. **Reconciliación X0** — I2 e I3, cada uno con su evidencia.
 5. **Aceptación del dashboard** — I3.
 6. **Monitoreo integrado** — I2 (incorporación) e I3 (demostración).
@@ -37,7 +36,7 @@ Estado del informe, matrices, rúbrica y trazabilidad con lo **ya integrado en `
 ## 4. Qué no se va a declarar
 
 - F3-M2 completo: el criterio congelado pasó, pero la acreditación integral y el tablero no.
-- F4/F5/F9 sobre modelos reales: falta el manifiesto y la publicación real.
+- F4/F5/F9 sobre modelos reales: documentados sobre las publicaciones reales; falta la verificación de F5 visible y la aceptación del tablero, que son de I3.
 - X0 cerrado: falta la reconciliación de publicaciones.
 - F2 aprobada: no se ejecutó completa y no se acredita por conteo de filas.
 - El modelo M1 como operativo: perdió contra persistencia y así quedó registrado.
