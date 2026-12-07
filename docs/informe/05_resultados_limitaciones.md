@@ -51,3 +51,15 @@ Calibración y validación reales sobre `m2-savings-ordinal-v1`: BUILD 417 208 e
 6. Monitoreo integrado: incorporación (I2) y demostración de la alerta (I3).
 
 Detalle y mapa de inserción en `docs/evidencias/CIERRE_Z1.md`.
+
+## F8 — dos decisiones con trazabilidad numérica
+
+Ejecutadas por el participante autorizado en su sesión de Snowsight del 2026-12-07, con el tablero `210a05f` y CSV descargado por selección. Los valores provienen de esas selecciones; no se recalcularon.
+
+**Selección C1** — corte BI `period_1`, predicción ordinal cohorte 7 mes 11, ámbito completo: K03 = 0.530488, K04 = 0.04119201, M1 con índice medio estimado **3.221559** sobre **86 516** entidades. Decisión: revisión diagnóstica del comportamiento del ahorro, con M1 como experimental y la persistencia como referencia. CSV coincidente con la pantalla.
+
+**Selección C2** — mismo corte y filtros: K03 = 0.530488, K04 = 0.04095644, y M2 V1 con `INDEX_LOW` 29 408 (34.92 %), `INDEX_MID` 26 916 (31.96 %) e `INDEX_HIGH` 27 896 (33.12 %) sobre 84 220. Decisión: revisión exploratoria priorizando `INDEX_LOW`, sin equivalencia poblacional con el KPI descriptivo. CSV coincidente.
+
+**Control de consistencia**: las tres participaciones suman 84 220 y sus porcentajes cierran. K03 de C2 y K04 de C2 coinciden con el oráculo de `sql/continuidad/README.md`; `INDEX_LOW` coincide con `docs/evidencias/O2_aceptacion_I2.md`. La leve diferencia entre K04 de C1 y C2 es la corrupción corregida entre cortes, no un cambio de método.
+
+**Límite**: el corte BI y el eje ordinal se mantienen separados; no se afirma correspondencia de población entre ambos, y M1 y M2 siguen siendo experimentales.

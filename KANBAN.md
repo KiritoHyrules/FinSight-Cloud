@@ -109,7 +109,7 @@ Estados iniciales propuestos; actualizar después de bootstrap. `R=Ready`, `B=Ba
 | M1 | I1 | D | D1 + G1 | Cerrado e integrado en `main` (`86a4d74`): ajuste, congelación y una evaluación reservada; decisión `EXPERIMENTAL_BASELINE_PREFERRED` sostenida. Interfaz de scoring desplegada y autorizada. F3-M1 no se presenta como modelo operativo |
 | M2 | I3 | P | D1 + G1 | V1 y V2 integradas; freeze y evaluación reservada única (`cc6b966`), `config_hash` recomputable y F3-M2 PASS sobre el criterio congelado. Publicación real de M2 V1 con 84 220 entidades. Segmentación descriptiva `EXPERIMENTAL`. Pendiente: F5 visible y aceptación del tablero (I3) |
 | P2 | I2 | B | P1 + X0 + M1/M2 para cierre | Inferencia real, F4/F5/F9 |
-| U2 | I3 | P | U1 + G1; P2/O1 para cierre | Tablero F5/A3 (`f99ffc8`) más ámbitos por rol y exportación CSV (`9f2187c`): perfil restringido aislado en SQL, perfil completo con publicaciones experimentales, alerta de frescura y descarga de la selección. **Parcial**: falta la aceptación en Snowsight con dos perfiles, la exploración agregado→detalle y las dos decisiones de F8. F1 depende del PR #9 |
+| U2 | I3 | P | U1 + G1; P2/O1 para cierre | Tablero con ámbitos, exportación y aceptación visual (`9f2187c`, `4d2251b`): F5 y F8 acreditados con dos decisiones y CSV coincidente, F7 mostrado en pantalla. **Parcial**: falta la aceptación con el segundo perfil real (F6) y la exploración agregado→detalle. F1 depende del PR #9 |
 | A1 | I1 | R | D1; G1 | Definición mínima escrita en `docs/monitoreo/A1_definicion.md`; falta incorporación al flujo (I2) y demo de alerta (I3) |
 | A2 | I2 | B | A1 + P1 | Registro y alerta conectada al flujo |
 | A3 | I3 | B | A2 + U1 | F7 escenario y acción |
