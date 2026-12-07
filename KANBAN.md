@@ -106,7 +106,7 @@ Estados iniciales propuestos; actualizar después de bootstrap. `R=Ready`, `B=Ba
 | U1 | I3 | D | Acceso y presupuesto G0; puede iniciar smoke durante G0, G1 para contrato | Smoke PASS en ambos perfiles; integrado en `main` (`abca80f`) |
 | P1 | I2 | R | G1 | Pipeline y publicación versionada; incluido en PR #5 en revisión |
 | X0 | I2 | B | P1 mínimo + U1 + G1 | Bloqueado por vista autorizada y `run_id` de I2; no iniciado |
-| M1 | I1 | P | D1 + G1 | Ejecución cloud terminada: ajuste, congelación y una evaluación reservada; decisión `EXPERIMENTAL_BASELINE_PREFERRED`; handoff de scoring para I2 en `docs/handoff/M1_scoring_handoff.md`. Integración pendiente (PR #3) |
+| M1 | I1 | P | D1 + G1 | Ejecución cloud terminada: ajuste, congelación y una evaluación reservada; decisión `EXPERIMENTAL_BASELINE_PREFERRED`. **Interfaz de scoring desplegada y verificada** (`V_M1_SCORING_INPUT`, `V_M1_FROZEN_COEFFICIENTS`, `SECURE`, `period_9` inalcanzable, `SELECT` a `R_AUDITOR`). Integración del PR #3 pendiente: I2 puso su conformidad condicionada a corregir las observaciones de I3 |
 | M2 | I3 | R | D1 + G1 | Interfaz V1 integrada en `main` (`8db7097`). **V2 desplegada y verificada**: `period_9` meses 9–11, 263 939 filas, 89 361 entidades, `SECURE`, alcance 0, `SELECT` a `R_AUDITOR`. Congelamiento de I3 verificado en `027b235` (hashes de código exactos; `config_hash` pendiente de su regla canónica). Falta que I3 ejecute la evaluación final |
 | P2 | I2 | B | P1 + X0 + M1/M2 para cierre | Inferencia real, F4/F5/F9 |
 | U2 | I3 | R | U1 + G1; P2/O1 para cierre | Tablero integrado F1/F6/F8, F5 visible; F1 con K03/K04 conciliados |
