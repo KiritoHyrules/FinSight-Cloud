@@ -1,53 +1,219 @@
 """M1 pipeline prototype: train-only transforms, versioned artifact and common scoring.
 
-Nothing here trains on import. ``fit_and_evaluate`` runs locally or in the cloud only
-after D1 ratifies the temporal protocol; until then every artifact is EXPERIMENTAL and
-its metrics are not a valid temporal evaluation.
+Nothing here trains on import. Fitting happens in Snowflake once the temporal
+protocol is ratified; this module is the reference implementation and its tests.
 
-The estimator is a deliberately simple, interpretable univariate ordinary least squares
-model over the approved feature projection, with a persistence baseline. That keeps the
-comparison honest and reproducible before any nonlinear alternative is justified.
+Design guards, all non-optional:
+
+* The protocol is explicit. ``ORDINAL_EXPERIMENTAL`` never claims wall-clock time;
+  ``DATE_VERIFIED`` additionally demands evidenced UTC instants. There is no switch
+  that turns the maturity check off.
+* The holdout is not reachable from a fit. ``fit`` stops at VALIDATION and returns a
+  configuration hash; only ``evaluate_holdout`` reads TEST, and only with that hash.
+  That is the freeze the card asks for: the metric, the population rule and the
+  estimator are fixed before the reserved partition is touched.
+* Model and persistence baseline always score the *same* eligible rows, so the
+  comparison is like-for-like.
+* Absence is skipped, never imputed and never turned into zero.
+
+The estimator is a deliberately simple, interpretable univariate ordinary least
+squares model over the approved feature projection, with a persistence baseline.
 """
 
 from __future__ import annotations
 
+import hashlib
+import math
 from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from datetime import datetime
 
-from .preflight import feature_vector, validate_windows
+from .preflight import (
+    PROTOCOL_DATED,
+    PROTOCOL_ORDINAL,
+    PROTOCOLS,
+    Window,
+    feature_vector,
+    validate_ordinal_windows,
+    validate_windows,
+)
 
 MODEL_TASK = "M1"
-_USE_STATUS = "EXPERIMENTAL"
+PRIMARY_METRIC = "MAE"
+_USE_STATUS = {PROTOCOL_ORDINAL: "EXPERIMENTAL", PROTOCOL_DATED: "CANDIDATE"}
+_ROW_FIELDS = ("entity", "step", "target_step", "features", "target", "segment")
 
 
-def _mae(pairs):
+class RowRejected(ValueError):
+    """A row cannot enter the eligible population; the reason is recorded."""
+
+
+def _code_version() -> str:
+    with open(__file__, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()[:16]
+
+
+def _canonical(value) -> str:
+    return repr(value)
+
+
+def build_config(dataset_version, feature_column, protocol, windows) -> dict:
+    """The exact configuration that gets frozen. Order matters, so build it once."""
+    if protocol not in PROTOCOLS:
+        raise ValueError(f"Unknown protocol {protocol!r}; expected one of {PROTOCOLS}.")
+    if not feature_column:
+        raise ValueError("A single approved feature column is required.")
+    return {
+        "model_task": MODEL_TASK,
+        "protocol": protocol,
+        "dataset_version": dataset_version,
+        "feature_columns": [feature_column],
+        "primary_metric": PRIMARY_METRIC,
+        "estimator": "univariate_ols_with_persistence_baseline",
+        "windows": [
+            {
+                "phase": window.phase,
+                "first_step": window.first_step,
+                "last_step": window.last_step,
+                "first_prediction_at": _iso(window.first_prediction_at),
+                "last_prediction_at": _iso(window.last_prediction_at),
+                "label_as_of": _iso(window.label_as_of),
+            }
+            for window in windows
+        ],
+        "code_version": _code_version(),
+    }
+
+
+def _iso(value):
+    return None if value is None else value.isoformat()
+
+
+def config_hash(config: Mapping) -> str:
+    """Stable digest of the frozen configuration."""
+    payload = ";".join(
+        [
+            _canonical(config["model_task"]),
+            _canonical(config["protocol"]),
+            _canonical(config["dataset_version"]),
+            _canonical(tuple(config["feature_columns"])),
+            _canonical(config["primary_metric"]),
+            _canonical(config["estimator"]),
+            _canonical(config["code_version"]),
+            _canonical(
+                tuple(
+                    (
+                        window["phase"],
+                        window["first_step"],
+                        window["last_step"],
+                        window["first_prediction_at"],
+                        window["last_prediction_at"],
+                        window["label_as_of"],
+                    )
+                    for window in config["windows"]
+                )
+            ),
+        ]
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _mae(pairs) -> float | None:
     if not pairs:
         return None
     return sum(abs(pred - actual) for pred, actual in pairs) / len(pairs)
 
 
-def _select(rows, window):
-    return [row for row in rows if window.first_step <= row["step"] <= window.last_step]
+def _require_row_shape(row: Mapping) -> None:
+    missing = [field for field in _ROW_FIELDS if field not in row]
+    if missing:
+        raise ValueError(f"Row is missing required fields: {missing}.")
 
 
-def _require_mature(rows, window):
-    """Reject any row whose label is not provably available by the phase cutoff."""
-    for row in rows:
-        ready_at = row.get("ready_at")
-        if ready_at is None or ready_at > window.label_as_of:
-            raise ValueError(
-                f"{window.phase}: label not mature for entity {row.get('entity')!r} "
-                f"at step {row.get('step')!r}."
-            )
+def _eligible(row, feature_column, window, protocol, extraction_last_step, reason) -> bool:
+    """Gate one row, recording every rejection reason instead of hiding it."""
+    _require_row_shape(row)
 
-
-def _feature_usable(row, column):
-    """A feature is usable only if present and known at prediction time."""
-    value = row.get("features", {}).get(column)
-    if value is None:
+    step = row["step"]
+    target_step = row["target_step"]
+    if not isinstance(step, int) or not isinstance(target_step, int):
+        raise ValueError("step and target_step must be integers (business order).")
+    if target_step <= step:
+        reason["label_not_after_prediction"] += 1
         return False
-    ready_at = row.get("feature_ready_at")
-    prediction_at = row.get("prediction_at")
-    return ready_at is not None and prediction_at is not None and ready_at <= prediction_at
+    if target_step > extraction_last_step:
+        reason["label_outside_extraction"] += 1
+        return False
+
+    if protocol == PROTOCOL_DATED:
+        prediction_at = row.get("prediction_at")
+        ready_at = row.get("ready_at")
+        feature_ready_at = row.get("feature_ready_at")
+        if prediction_at is None or ready_at is None or feature_ready_at is None:
+            raise ValueError("DATE_VERIFIED rows require prediction, feature and label instants.")
+        if not window.first_prediction_at <= prediction_at <= window.last_prediction_at:
+            reason["prediction_outside_window"] += 1
+            return False
+        if ready_at > window.label_as_of:
+            reason["label_not_mature"] += 1
+            return False
+        if feature_ready_at > prediction_at:
+            reason["feature_not_available"] += 1
+            return False
+
+    target = row["target"]
+    if target is None:
+        reason["label_missing"] += 1
+        return False
+    if not isinstance(target, (int, float)) or not math.isfinite(target):
+        reason["label_not_finite"] += 1
+        return False
+
+    value = row["features"].get(feature_column)
+    if value is None:
+        reason["feature_missing"] += 1
+        return False
+    if not isinstance(value, (int, float)) or not math.isfinite(value):
+        reason["feature_not_finite"] += 1
+        return False
+    return True
+
+
+def _population(rows, window, feature_column, protocol, extraction_last_step):
+    """Same population for the model and the baseline: one filtered list."""
+    for row in rows:
+        _require_row_shape(row)
+
+    if protocol == PROTOCOL_ORDINAL:
+        selected = [row for row in rows if window.first_step <= row["step"] <= window.last_step]
+    else:
+        selected = [
+            row
+            for row in rows
+            if window.first_step <= row["step"] <= window.last_step
+            and window.first_prediction_at <= row["prediction_at"] <= window.last_prediction_at
+        ]
+
+    reason = defaultdict(int)
+    eligible = [
+        row
+        for row in selected
+        if _eligible(row, feature_column, window, protocol, extraction_last_step, reason)
+    ]
+
+    seen = set()
+    for row in eligible:
+        key = (row["entity"], row["step"], row["target_step"])
+        if key in seen:
+            raise ValueError(f"{window.phase}: duplicate key {key!r}.")
+        seen.add(key)
+
+    return eligible, {
+        "candidates": len(selected),
+        "eligible": len(eligible),
+        "coverage": None if not selected else len(eligible) / len(selected),
+        "rejected": dict(sorted(reason.items())),
+    }
 
 
 def _fit_ols(pairs):
@@ -61,84 +227,167 @@ def _fit_ols(pairs):
         raise ValueError("TRAIN feature has no variance; the fit is undefined.")
     sxy = sum((x - mean_x) * (y - mean_y) for x, y in pairs)
     slope = sxy / sxx
-    intercept = mean_y - slope * mean_x
-    return slope, intercept
+    return slope, mean_y - slope * mean_x
 
 
-def fit_and_evaluate(rows, windows, dataset_version, feature_column, experimental=False):
-    """Fit on TRAIN only, then evaluate on later mature windows.
+def _score(rows, feature_column, slope, intercept):
+    """Model and persistence on the identical row list."""
+    model, baseline = [], []
+    for row in rows:
+        value = row["features"][feature_column]
+        model.append((slope * value + intercept, row["target"]))
+        baseline.append((value, row["target"]))
+    return model, baseline
 
-    Returns ``{"artifact": ..., "metrics": ...}``. When ``experimental`` is true the
-    metrics are deliberately empty: transforms may be exercised but no temporal
-    evaluation is claimed.
+
+def _metrics(rows, feature_column, slope, intercept):
+    model, baseline = _score(rows, feature_column, slope, intercept)
+    segments = defaultdict(list)
+    for row in rows:
+        segments[row.get("segment")].append(row)
+    return {
+        "n": len(rows),
+        "model_mae": _mae(model),
+        "persistence_mae": _mae(baseline),
+        "same_population": len(model) == len(baseline),
+        "by_segment": {
+            str(segment): {
+                "n": len(group),
+                "model_mae": _mae(_score(group, feature_column, slope, intercept)[0]),
+                "persistence_mae": _mae(_score(group, feature_column, slope, intercept)[1]),
+            }
+            for segment, group in sorted(segments.items(), key=lambda item: str(item[0]))
+        },
+    }
+
+
+def fit(rows, windows, dataset_version, feature_column,
+        protocol=PROTOCOL_ORDINAL, extraction_last_step=12):
+    """Fit on TRAIN, evaluate VALIDATION, and stop there.
+
+    TEST is never read: the returned ``config_hash`` is the freeze token that
+    ``evaluate_holdout`` requires. Metrics carry the regime that produced them.
     """
     if not windows:
         raise ValueError("At least one window is required.")
-    if not experimental:
+    if protocol == PROTOCOL_DATED:
         validate_windows(windows)
+    elif protocol == PROTOCOL_ORDINAL:
+        validate_ordinal_windows(windows)
+    else:
+        raise ValueError(f"Unknown protocol {protocol!r}.")
 
     by_phase = {window.phase: window for window in windows}
-    train = by_phase.get("TRAIN")
-    if train is None:
-        raise ValueError("A TRAIN window is required.")
+    train = by_phase["TRAIN"]
 
-    train_rows = _select(rows, train)
+    train_rows, train_coverage = _population(
+        rows, train, feature_column, protocol, extraction_last_step
+    )
     if not train_rows:
-        raise ValueError("No rows fall in the TRAIN window.")
-    _require_mature(train_rows, train)
+        raise ValueError("No eligible rows fall in the TRAIN window.")
+    slope, intercept = _fit_ols(
+        [(row["features"][feature_column], row["target"]) for row in train_rows]
+    )
 
-    pairs = [
-        (row["features"][feature_column], row["target"])
-        for row in train_rows
-        if _feature_usable(row, feature_column)
-    ]
-    slope, intercept = _fit_ols(pairs)
+    config = build_config(dataset_version, feature_column, protocol, windows)
+    digest = config_hash(config)
+
+    validation = {}
+    window = by_phase.get("VALIDATION")
+    if window is not None:
+        validation_rows, coverage = _population(
+            rows, window, feature_column, protocol, extraction_last_step
+        )
+        validation = {
+            "coverage": coverage,
+            "metrics": _metrics(validation_rows, feature_column, slope, intercept),
+        }
 
     artifact = {
         "model_task": MODEL_TASK,
-        "model_version": f"m1-ols-{dataset_version}",
+        "model_version": f"m1-ols-{dataset_version}-{digest[:12]}-{config['code_version']}",
         "dataset_version": dataset_version,
         "feature_columns": [feature_column],
         "slope": slope,
         "intercept": intercept,
-        "use_status": _USE_STATUS,
+        "config_hash": digest,
+        "protocol": protocol,
+        "use_status": _USE_STATUS[protocol],
+        "holdout_evaluated": False,
     }
 
-    if experimental:
-        return {"artifact": artifact, "metrics": {}}
+    return {
+        "artifact": artifact,
+        "config": config,
+        "config_hash": digest,
+        "train": {"n": len(train_rows), "coverage": train_coverage},
+        "validation": validation,
+    }
 
-    metrics = {}
-    for phase in ("VALIDATION", "TEST"):
-        window = by_phase.get(phase)
-        if window is None:
-            continue
-        window_rows = _select(rows, window)
-        _require_mature(window_rows, window)
-        eligible = [row for row in window_rows if _feature_usable(row, feature_column)]
 
-        model_pairs = [(slope * row["features"][feature_column] + intercept, row["target"]) for row in eligible]
-        persist_pairs = [(row["features"][feature_column], row["target"]) for row in eligible]
-        overall = {
-            "candidates": len(window_rows),
-            "eligible": len(eligible),
-            "model_mae": _mae(model_pairs),
-            "persistence_mae": _mae(persist_pairs),
-        }
+def evaluate_holdout(pipeline, rows, freeze_hash, extraction_last_step=12):
+    """Score TEST exactly once, against the frozen configuration.
 
-        segments = defaultdict(list)
-        for row in eligible:
-            segments[row.get("segment")].append(row)
-        by_segment = {
-            segment: {
-                "eligible": len(seg_rows),
-                "model_mae": _mae([(slope * row["features"][feature_column] + intercept, row["target"]) for row in seg_rows]),
-                "persistence_mae": _mae([(row["features"][feature_column], row["target"]) for row in seg_rows]),
-            }
-            for segment, seg_rows in segments.items()
-        }
-        metrics[phase] = {"overall": overall, "by_segment": by_segment}
+    Refuses a mismatched hash, a re-used freeze, or a pipeline that already saw the
+    holdout. Repeated holdout scoring must be reported as a limitation, never hidden.
+    """
+    artifact = pipeline["artifact"]
+    if artifact.get("holdout_evaluated"):
+        raise ValueError("This pipeline already evaluated the holdout; do not re-score it.")
+    if freeze_hash != pipeline["config_hash"]:
+        raise ValueError("Freeze hash does not match the fitted configuration.")
 
-    return {"artifact": artifact, "metrics": metrics}
+    config = pipeline["config"]
+    protocol = config["protocol"]
+    feature_column = config["feature_columns"][0]
+    test = next((window for window in _windows_from(config) if window.phase == "TEST"), None)
+    if test is None:
+        raise ValueError("The frozen configuration has no TEST window.")
+
+    test_rows, coverage = _population(
+        rows, test, feature_column, protocol, extraction_last_step
+    )
+    metrics = _metrics(test_rows, feature_column, artifact["slope"], artifact["intercept"])
+    artifact["holdout_evaluated"] = True
+    return {"coverage": coverage, "metrics": metrics, "protocol": protocol}
+
+
+def _windows_from(config) -> tuple[Window, ...]:
+    """Rebuild the frozen windows so the holdout phase matches the freeze exactly."""
+    return tuple(
+        Window(
+            item["phase"],
+            item["first_step"],
+            item["last_step"],
+            _parse(item["first_prediction_at"]),
+            _parse(item["last_prediction_at"]),
+            _parse(item["label_as_of"]),
+        )
+        for item in config["windows"]
+    )
+
+
+def _parse(value):
+    return None if value is None else datetime.fromisoformat(value)
+
+
+def fit_and_evaluate(rows, windows, dataset_version, feature_column,
+                     protocol=PROTOCOL_ORDINAL, extraction_last_step=12,
+                     freeze_hash=None):
+    """Convenience: fit, then optionally open the holdout with an explicit freeze.
+
+    Without ``freeze_hash`` the holdout stays closed and ``holdout`` is ``None``.
+    """
+    pipeline = fit(
+        rows, windows, dataset_version, feature_column,
+        protocol=protocol, extraction_last_step=extraction_last_step,
+    )
+    pipeline["holdout"] = None
+    if freeze_hash is not None:
+        pipeline["holdout"] = evaluate_holdout(
+            pipeline, rows, freeze_hash, extraction_last_step=extraction_last_step
+        )
+    return pipeline
 
 
 def score_candidate(artifact, features, *, entity_key, prediction_at, horizon,
