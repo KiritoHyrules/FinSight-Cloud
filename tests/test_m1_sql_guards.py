@@ -225,3 +225,56 @@ class HoldoutCoverageTests(unittest.TestCase):
         self.assertIsNone(segment["PERSISTENCE_MAE"])
         self.assertTrue(any(q.startswith("INSERT INTO EXAMEN_G9.DEV_I1.M1_HOLDOUT_REPORTS")
                             for q, _ in session.statements))
+
+
+class FreezeArtifactConfigTests(unittest.TestCase):
+    """A historic digest is only reconcilable with the shape that produced it."""
+
+    config_fn = staticmethod(routine("41_freeze.sql", "artifact_config"))
+    acceptance = routine("41_freeze.sql", "ACCEPTANCE")
+    phases = {"TRAIN": "1,2,3,4,5", "VALIDATION": "7", "TEST": "9"}
+    body = {"protocol": "ORDINAL_EXPERIMENTAL", "protocol_variant": "ORDINAL_B",
+            "dataset_hash": "source-hash", "feature_columns": ["SAVINGS_LAG0"]}
+
+    def legacy_config(self, code_version="m1-fit-2"):
+        return {
+            "model_task": "M1", "protocol": "ORDINAL_EXPERIMENTAL",
+            "protocol_variant": "ORDINAL_B", "dataset_version": "m1-liab-v1",
+            "dataset_hash": "source-hash", "feature_columns": ["SAVINGS_LAG0"],
+            "primary_metric": "MAE",
+            "estimator": "univariate_ols_with_persistence_baseline",
+            "acceptance": self.acceptance, "windows": self.phases,
+            "procedure_version": code_version,
+        }
+
+    def digest(self, config):
+        return hashlib.sha256(
+            json.dumps(config, sort_keys=True).encode("utf-8")).hexdigest()
+
+    def reconcile(self, body, code_version, config):
+        requested = {"config_hash": self.digest(config), "dataset_hash": "source-hash"}
+        return self.config_fn(dict(body), "m1-liab-v1", "ORDINAL_B",
+                              {"CODE_VERSION": code_version}, requested, dict(self.phases))
+
+    def test_a_legacy_artifact_reconciles_and_says_its_input_was_verified_later(self):
+        config, provenance = self.reconcile(self.body, "m1-fit-2",
+                                            self.legacy_config("m1-fit-2"))
+        self.assertEqual(provenance, "VERIFIED_AT_FREEZE_ONLY")
+        self.assertNotIn("fit_input_hash", config)
+
+    def test_a_legacy_artifact_cannot_claim_input_provenance(self):
+        body = dict(self.body, config={"fit_input_hash": "fit-hash"})
+        with self.assertRaisesRegex(ValueError, "legacy artifact"):
+            self.reconcile(body, "m1-fit-2", self.legacy_config("m1-fit-2"))
+
+    def test_a_current_artifact_without_a_recorded_input_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "did not record"):
+            self.reconcile(self.body, "m1-fit-3", self.legacy_config("m1-fit-3"))
+
+    def test_a_current_artifact_hashes_its_recorded_input(self):
+        body = dict(self.body, config={"fit_input_hash": "fit-hash"})
+        config = dict(self.legacy_config("m1-fit-3"), fit_input_hash="fit-hash")
+        reconciled, provenance = self.reconcile(body, "m1-fit-3", config)
+        self.assertEqual(provenance, "RECORDED_AT_FIT_TIME")
+        self.assertEqual(reconciled["fit_input_hash"], "fit-hash")
+        self.assertNotEqual(self.digest(config), self.digest(self.legacy_config("m1-fit-3")))

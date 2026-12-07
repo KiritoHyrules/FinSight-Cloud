@@ -40,6 +40,44 @@ ACCEPTANCE = {
     'if_missed': 'EXPERIMENTAL_BASELINE_PREFERRED',
 }
 
+# The procedure version that produced an artifact also fixes the shape of the
+# configuration it hashed. m1-fit-2 predates fit-input provenance: reconciling its
+# digest requires the original shape, and claiming otherwise would attribute to that
+# run a control it never had.
+LEGACY_CODE_VERSIONS = ('m1-fit-2',)
+
+
+def artifact_config(body, dataset_version, variant, record, requested, phases):
+    """Rebuild the configuration a historic artifact was hashed under.
+
+    Returns the reconciled configuration and how its effective input is known.
+    A digest can only be reconciled with the exact shape that produced it, so the
+    legacy shape is reconstructed instead of being upgraded in place.
+    """
+    config = {
+        'model_task': 'M1', 'protocol': body['protocol'], 'protocol_variant': variant,
+        'dataset_version': dataset_version, 'dataset_hash': requested['dataset_hash'],
+        'feature_columns': body['feature_columns'], 'primary_metric': 'MAE',
+        'estimator': 'univariate_ols_with_persistence_baseline',
+        'acceptance': ACCEPTANCE, 'windows': phases,
+        'procedure_version': record['CODE_VERSION'],
+    }
+    recorded = body.get('config', {}).get('fit_input_hash')
+    if record['CODE_VERSION'] in LEGACY_CODE_VERSIONS:
+        if recorded:
+            raise ValueError('A legacy artifact cannot carry fit-input provenance.')
+        provenance = 'VERIFIED_AT_FREEZE_ONLY'
+    else:
+        if not recorded:
+            raise ValueError('The fit did not record its effective input; do not open TEST.')
+        config['fit_input_hash'] = recorded
+        provenance = 'RECORDED_AT_FIT_TIME'
+    digest = hashlib.sha256(json.dumps(config, sort_keys=True).encode('utf-8')).hexdigest()
+    if digest != requested['config_hash']:
+        raise ValueError('Selected artifact configuration cannot be reconciled with the approved grid.')
+    return config, provenance
+
+
 
 def run(session, dataset_version, freeze_request, frozen_by, notes):
     executor = session.sql('SELECT CURRENT_USER()').collect()[0][0]
@@ -118,21 +156,8 @@ def run(session, dataset_version, freeze_request, frozen_by, notes):
 
     phases = {phase: ','.join(str(p) for p, role, _, _ in grid if role == phase)
               for phase in ('TRAIN', 'VALIDATION', 'TEST')}
-    config = {
-        'model_task': 'M1', 'protocol': body['protocol'], 'protocol_variant': variant,
-        'dataset_version': dataset_version, 'dataset_hash': requested['dataset_hash'],
-        'feature_columns': body['feature_columns'], 'primary_metric': 'MAE',
-        'estimator': 'univariate_ols_with_persistence_baseline',
-        'acceptance': ACCEPTANCE, 'windows': phases, 'procedure_version': record['CODE_VERSION'],
-    }
-    # A current quality pass cannot attest what a historical run actually saw.
-    # Legacy runs need independent historical-input evidence before enrollment.
-    historical_input_hash = body.get('config', {}).get('fit_input_hash')
-    if not historical_input_hash:
-        raise ValueError('Historical fit-input provenance is missing; do not refit or open TEST.')
-    config['fit_input_hash'] = historical_input_hash
-    if hashlib.sha256(json.dumps(config, sort_keys=True).encode('utf-8')).hexdigest() != config_hash:
-        raise ValueError('Selected artifact configuration cannot be reconciled with the approved grid.')
+    config, provenance = artifact_config(
+        body, dataset_version, variant, record, requested, phases)
 
     live = session.sql(
         """
@@ -149,12 +174,17 @@ def run(session, dataset_version, freeze_request, frozen_by, notes):
         """,
         params=[dataset_version, requested['dataset_hash'], variant],
     ).collect()
-    if len(live) != 1 or live[0][0] != historical_input_hash:
+    if len(live) != 1:
         raise ValueError('Freeze requires the current effective input to pass the quality gate.')
+    # Only a fit that recorded its input can be compared with it. A legacy artifact
+    # gets the current identity recorded, labelled as a later verification.
+    if provenance == 'RECORDED_AT_FIT_TIME' and live[0][0] != config['fit_input_hash']:
+        raise ValueError('The current effective input is not the one the artifact was fitted on.')
     snapshot = {
         'schema': 'm1-freeze-snapshot/v1', 'fit_run_id': requested['run_id'],
         'config_hash': config_hash, 'config': config, 'grid': grid,
-        'fit_input_hash': live[0][0], 'artifact_version': record['MODEL_VERSION'],
+        'fit_input_hash': live[0][0], 'fit_input_provenance': provenance,
+        'artifact_version': record['MODEL_VERSION'],
         'test_input_hash': live[0][1],
         'slope': body['slope'], 'intercept': body['intercept'],
         'validation_decision': body['acceptance'], 'operator_note': notes,
@@ -176,7 +206,7 @@ def run(session, dataset_version, freeze_request, frozen_by, notes):
         'frozen': True, 'config_hash': config_hash, 'dataset_version': dataset_version,
         'dataset_hash': record['DATASET_HASH'], 'artifact_version': record['MODEL_VERSION'],
         'run_id': requested['run_id'], 'code_version': record['CODE_VERSION'],
-        'frozen_by': frozen_by,
+        'fit_input_provenance': provenance, 'frozen_by': frozen_by,
     }, sort_keys=True)
 
 

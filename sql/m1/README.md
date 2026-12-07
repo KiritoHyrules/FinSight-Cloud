@@ -50,6 +50,18 @@ de procedimientos antes de cualquier invocación.
   auditoría nuevo y el mismo artefacto y grilla congelados. No cambian la
   decisión tomada en VALIDATION.
 - **Sin fechas inventadas.** `M1_PHASES` guarda cohortes y meses, no calendario.
+- **El manifiesto no prueba el contenido.** El `SHA256` registrado acredita qué
+  se registró, no que la tabla mutable siga igual. Antes de congelar se comparan
+  los agregados del manifiesto (filas, entidades, nulos, ceros, suma, periodos)
+  contra `M1_STG_SAVINGS`; si no coinciden, no se congela. La consulta está en
+  `sql/m2/20_verify_savings_interface.sql` porque opera sobre la misma tabla.
+- **Artefacto histórico y guardas nuevas.** El artefacto de `m1-fit-2` se
+  reconcilió con la forma exacta de configuración que su versión hasheó: esa
+  forma no incluía `fit_input_hash`. La congelación no le atribuye una huella de
+  entrada que no registró; guarda la identidad efectiva verificada en el momento
+  del freeze y la etiqueta `VERIFIED_AT_FREEZE_ONLY`, distinta de
+  `RECORDED_AT_FIT_TIME` para los ajustes nuevos. No se reajusta nada.
+
 
 ## Secuencia (cuando esté autorizado)
 
