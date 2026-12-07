@@ -29,7 +29,7 @@ Estado del informe, matrices, rúbrica y trazabilidad con lo **ya integrado en `
 1. ~~Canonicalización del `config_hash` de M2~~ — **cumplido**: `frozen_config.py` reproduce `bbd2d792…` y el artefacto verifica por SHA-256 con normalización LF.
 2. ~~Evaluación reservada de M2~~ — **cumplido**: una sola ejecución, 86 420 de 89 361 elegibles (96.708855 %), 0.285327 frente a 0.086912, tres segmentos sobre el 5 %. M2 sigue `EXPERIMENTAL`.
 3. ~~Manifiesto del pipeline real~~ — **cumplido**: `docs/evidencias/MANIFIESTO_GOBERNADO_P2.md` con identidad, versiones, huellas, población, `run_id`, `publication_id` y conteos por etapa (`f5a6b90`).
-4. **Reconciliación X0** — I2 e I3, cada uno con su evidencia.
+4. ~~Reconciliación X0~~ — **cumplida**: cuatro `publication_id` con `run_id`, `operation_id` y evidencia por fila en §8 de `O2_aceptacion_I2.md`.
 5. **Aceptación del dashboard** — I3.
 6. **Monitoreo integrado** — I2 (incorporación) e I3 (demostración).
 
@@ -37,7 +37,7 @@ Estado del informe, matrices, rúbrica y trazabilidad con lo **ya integrado en `
 
 - F3-M2 completo: el criterio congelado pasó, pero la acreditación integral y el tablero no.
 - F4/F5/F9 sobre modelos reales: documentados sobre las publicaciones reales; falta la verificación de F5 visible y la aceptación del tablero, que son de I3.
-- X0 cerrado: falta la reconciliación de publicaciones.
+- X0: cerrado por la reconciliación integrada.
 - F2 aprobada: no se ejecutó completa y no se acredita por conteo de filas.
 - El modelo M1 como operativo: perdió contra persistencia y así quedó registrado.
 
@@ -100,3 +100,11 @@ Faltan solo datos que no se inventan: nombres completos y códigos UNI de los tr
 - **Ejecutado**: inventario de solo lectura sobre las vistas PIT autorizadas; un único instante de predicción acreditado; sin `mature_at`; caso testigo en el que el corte anterior excluye la corrección tardía y el posterior la recupera.
 - **No ejecutado**: `d1_preflight.sql` con sus cinco adaptadores no está ligado a objetos autorizados ni se corrió en Snowflake. Sus resultados no son evidencia.
 - **Estado**: F2 `PARTIAL`. No se aprueba por conteo de filas y no se declara disponibilidad histórica.
+
+## 11. Limitaciones declaradas al cierre de I2
+
+- **Zona de `published_at`.** El procedimiento asigna `CURRENT_TIMESTAMP()` a una columna `TIMESTAMP_NTZ` sin fijar la zona de sesión. Normalizar el instante de comparación no acredita que el valor **almacenado** esté en UTC; la evidencia histórica no alcanza para determinarlo y el tablero lo muestra como «zona sin consignar». Afecta a la métrica de frescura y queda declarado, no corregido.
+- **`payload_hash`**: la recomposición canónica no se ejecutó. La guarda es parcial.
+- **Matrices B1, B4 y B7**: los consolidados siguen vacíos con sus aportes cargados en `contribuciones/I2`. Consolidarlos es de I2; no los edito.
+- **F2**: parcial, con el caso testigo ejecutado y el protocolo genérico no acreditado.
+- **F1 y F6**: no aprobadas. F1 depende de U2 (PR #9) y F6 del segundo perfil real.

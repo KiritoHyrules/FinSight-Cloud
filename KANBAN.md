@@ -102,19 +102,19 @@ Estados iniciales propuestos; actualizar después de bootstrap. `R=Ready`, `B=Ba
 | G0 | I2; I1 repo; I3 app | D | — | Identidades, saldo, grants, conexión, smoke cloud, repo |
 | G1 | I1 | D | Borrador durante G0; freeze tras acceso y runtime verificados | Contrato común ratificado (v0.1 integrado en `aa57d3f`) |
 | D1 | I1 | P | Auditoría de solo lectura tras autorización de saldo/acceso G0; G1 para freeze | Integrado en `main` (`7accac1`) como diagnóstico de solo lectura. Ingesta/linaje, PIT, particiones y caso testigo acreditados; **F2 PARTIAL** y el SQL genérico no acreditado en Snowflake |
-| O1 | I2 | R | G0 | Continuidad y oráculo F1; PR #5 listo para revisión final en `2072145` |
+| O1 | I2 | P | G0 | Continuidad y oráculo C2 integrados (`ab42519`); F1 no se cierra hasta integrar U2 (PR #9) |
 | U1 | I3 | D | Acceso y presupuesto G0; puede iniciar smoke durante G0, G1 para contrato | Smoke PASS en ambos perfiles; integrado en `main` (`abca80f`) |
-| P1 | I2 | P | G1 | Pipeline base (`ab42519`), coexistencia por tarea (`02ad51a`) y **publicaciones reales** M1/M2 en `EXPERIMENTAL_ORDINAL` (`f5a6b90`): 86 516 + 84 220 = 170 736 filas, manifiesto gobernado y F4/F5/F9 documentados sobre datos reales. P2 no se cierra: falta F5 visible y tablero |
-| X0 | I2 | P | P1 mínimo + U1 + G1 | Ejecutado por I2 e I3; pendiente reconciliar los `publication_id` distintos que registraron para la misma `run_id`, con evidencia de cada publicación |
+| P1 | I2 | P | G1 | Pipeline base, coexistencia por tarea y publicaciones reales M1/M2 (170 736 filas), manifiesto gobernado y F4/F5/F9 documentados sobre datos reales. P2 no se cierra |
+| X0 | I2 | D | P1 mínimo + U1 + G1 | Ejecutado y reconciliado: cuatro `publication_id` de X0 con su `run_id`, `operation_id` estable y evidencia por fila (§8 de `O2_aceptacion_I2`). Una vigente en la vista de control |
 | M1 | I1 | D | D1 + G1 | Cerrado e integrado en `main` (`86a4d74`): ajuste, congelación y una evaluación reservada; decisión `EXPERIMENTAL_BASELINE_PREFERRED` sostenida. Interfaz de scoring desplegada y autorizada. F3-M1 no se presenta como modelo operativo |
 | M2 | I3 | P | D1 + G1 | V1 y V2 integradas; freeze y evaluación reservada única (`cc6b966`), `config_hash` recomputable y F3-M2 PASS sobre el criterio congelado. Publicación real de M2 V1 con 84 220 entidades. Segmentación descriptiva `EXPERIMENTAL`. Pendiente: F5 visible y aceptación del tablero (I3) |
-| P2 | I2 | B | P1 + X0 + M1/M2 para cierre | Inferencia real, F4/F5/F9 |
+| P2 | I2 | P | P1 + X0 + M1/M2 para cierre | Publicaciones reales y F4/F5/F9 documentados; F5 visible acreditado en el tablero. Falta la aceptación final de I2 sobre el conjunto |
 | U2 | I3 | P | U1 + G1; P2/O1 para cierre | Tablero con ámbitos, exportación y aceptación visual (`9f2187c`, `4d2251b`): F5 y F8 acreditados con dos decisiones y CSV coincidente, F7 mostrado en pantalla. **Parcial**: falta la aceptación con el segundo perfil real (F6) y la exploración agregado→detalle. F1 depende del PR #9 |
-| A1 | I1 | R | D1; G1 | Definición mínima escrita en `docs/monitoreo/A1_definicion.md`; falta incorporación al flujo (I2) y demo de alerta (I3) |
-| A2 | I2 | B | A1 + P1 | Registro y alerta conectada al flujo |
-| A3 | I3 | B | A2 + U1 | F7 escenario y acción |
+| A1 | I1 | P | D1; G1 | Contrato canónico en `docs/monitoreo/A1_definicion.md` e implementación de I2 con cobertura y deriva cumplidas. Parcial: `payload_hash` sin recomposición acreditada y zona de `published_at` sin consignar |
+| A2 | I2 | P | A1 + P1 | Registro de alertas y caso controlado de frescura ejecutado; A1 sigue parcial por las guardas no acreditadas |
+| A3 | I3 | P | A2 + U1 | Alerta mostrada en el tablero (1500 vs 1440 min, acción y responsable). Parcial mientras A1 no se complete |
 | E1 | I1 | R | Desde inicio; cerrar M1/D1 | Informe, B2/B3, portada, rúbrica; B3 y §3 M1 cargados con resultados reales |
-| E2 | I2 | R | Desde inicio; cerrar P2 | Operación, B1/B4/B7, README reproducible |
+| E2 | I2 | P | Desde inicio; cerrar P2 | README y operación integrados; B4 y B7 consolidados siguen vacíos con sus aportes cargados, y eso es de I2 |
 | E3 | I3 | R | Desde inicio; cerrar U2/M2/A3 | Tablero, B5/B6, checklist A y acceso |
 | Z1 | I1; los tres | B | Resultados anteriores | Integración final, 20 indicadores, defensa |
 
