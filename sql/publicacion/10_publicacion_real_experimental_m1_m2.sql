@@ -1,5 +1,5 @@
 -- Publicación real M1 + M2 V1 bajo el alcance EXPERIMENTAL_ORDINAL.
--- Identidad de ejecución: USER_I2_ALEXANDER / R_DEV_I2 / WH_PC4 / EXAMEN_G9.DEV_I2.
+-- Identidad de ejecución: identidad individual de I2 / R_DEV_I2 / WH_PC4 / EXAMEN_G9.DEV_I2.
 -- Entradas autorizadas: EXAMEN_G9.DEV_I1.V_M1_SCORING_INPUT,
 --   V_M1_FROZEN_COEFFICIENTS y V_M2_SAVINGS_INPUT_V1.
 -- No consulta V2, period_9, PC3, PC4, PC4_G9_R20261206T160021 ni DEV_I3.

@@ -192,6 +192,98 @@ puntero `CONTROL`. La auditoría de producción es append-only; no se ejecuta li
 PC4 ni de objetos heredados. Las pruebas 7, 8 y 9 limpian únicamente sus propias
 operaciones sintéticas de consumo/experimentales.
 
+## Reproducción extremo a extremo (O2 real + A1/A2 + R_AUDITOR)
+
+Precondiciones: identidad individual de I2 (`R_DEV_I2`) / `WH_PC4` / `EXAMEN_G9.DEV_I2`;
+`.env` local no versionado. Solo se escribe en `EXAMEN_G9.DEV_I2`. No se consulta ni modifica
+`V2`, `period_9`, `PC3`, `PC4`, `PC4_G9_R20261206T160021` ni `DEV_I3`. Cerrar la conexión al
+terminar para que el warehouse se suspenda por `auto_suspend=60`.
+
+1. **Objetos O2.** Ejecutar `01_objetos_base.sql` → `06_fixtures_y_punteros.sql` en el
+   orden de la sección anterior. El reset `00_reset_control_x0.sql` solo afecta fixtures
+   `X0`/`X0_M2` y el puntero `CONTROL`; no se usa para la corrida real.
+
+2. **Publicación real `M1` + `M2 V1`.** Ejecutar
+   `10_publicacion_real_experimental_m1_m2.sql`. El script lee
+   `V_M1_SCORING_INPUT`, `V_M1_FROZEN_COEFFICIENTS`, `V_M2_SAVINGS_INPUT_V1` y
+   `V_M2_SAVINGS_METADATA_V1` de `DEV_I1`, y escribe candidatos/publicaciones en
+   `DEV_I2`. Es idempotente: si la corrida ya está publicada devuelve `IDEMPOTENT_NOOP`
+   sin reinsertar candidatos ni mover punteros.
+
+   Esperado: `M1` 86 516 filas / 86 516 entidades, `publication_id=75cb6f85…`,
+   `operation_id=op-e78d9538…`, `horizon=P1M`, `result_kind=QUANTITATIVE`; `M2 V1`
+   84 220 filas / 84 220 entidades, `publication_id=0d08fa8b…`,
+   `operation_id=op-7eb191bb…`, `horizon=ASSIGN`, `result_kind=SEGMENT`; total 170 736 en
+   `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL`, `prediction_at=NULL`,
+   `axis_version='ordinal-cohort-month/v1'`, cohorte 7, mes 11.
+
+3. **F4/F5/F9.** Reenviar la misma operación → `IDEMPOTENT_NOOP` sin cambiar publicación,
+   puntero ni `lock_version`. Publicar una operación inexistente o restaurar un objetivo
+   inválido → bloqueo fail-closed y auditoría. En F9, cada `run_id` enlaza candidato,
+   publicado, auditoría y vista con 86 516 / 84 220 filas respectivamente. Evidencia:
+   `docs/evidencias/O2_aceptacion_I2.md` §7 y `pruebas/01`–`09`.
+
+4. **Monitoreo A1/A2 (solo lectura).** Una consulta sobre
+   `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` y `O2_OPERATION_AUDIT`; no escribe nada:
+
+   ```sql
+   WITH pub AS (
+     SELECT COUNT(*) AS total_rows,
+            SUM(CASE WHEN model_task='M1' THEN 1 ELSE 0 END) AS m1_rows,
+            SUM(CASE WHEN model_task='M2' THEN 1 ELSE 0 END) AS m2_rows,
+            COUNT(DISTINCT CASE WHEN model_task='M2' THEN entity_key END) AS m2_entities,
+            MAX(CASE WHEN model_task='M1' THEN published_at END) AS m1_pub,
+            MAX(CASE WHEN model_task='M2' THEN published_at END) AS m2_pub,
+            SUM(CASE WHEN model_task='M2' AND result_label='INDEX_LOW'  THEN 1 ELSE 0 END) AS low,
+            SUM(CASE WHEN model_task='M2' AND result_label='INDEX_MID'  THEN 1 ELSE 0 END) AS mid,
+            SUM(CASE WHEN model_task='M2' AND result_label='INDEX_HIGH' THEN 1 ELSE 0 END) AS high,
+            84220 AS m2_expected_rows
+     FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL
+   ),
+   aud AS (SELECT COUNT(*) AS audit_rows FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT)
+   SELECT 'filas_total' AS metrica, TO_VARCHAR(total_rows) AS observado FROM pub
+   UNION ALL SELECT 'filas_m1', TO_VARCHAR(m1_rows) FROM pub
+   UNION ALL SELECT 'filas_m2', TO_VARCHAR(m2_rows) FROM pub
+   UNION ALL SELECT 'frescura_m1_min', TO_VARCHAR(DATEDIFF('minute', m1_pub::TIMESTAMP_NTZ, CONVERT_TIMEZONE('UTC', CURRENT_TIMESTAMP())::TIMESTAMP_NTZ)) FROM pub
+   UNION ALL SELECT 'frescura_m2_min', TO_VARCHAR(DATEDIFF('minute', m2_pub::TIMESTAMP_NTZ, CONVERT_TIMEZONE('UTC', CURRENT_TIMESTAMP())::TIMESTAMP_NTZ)) FROM pub
+   UNION ALL SELECT 'cobertura_m1_pct', TO_VARCHAR(ROUND(100.0*m1_rows/86516,4)) FROM pub
+   UNION ALL SELECT 'cobertura_m2_pct', TO_VARCHAR(ROUND(100.0*m2_rows/88113,4)) FROM pub
+   UNION ALL SELECT 'publicacion_m2_pct', TO_VARCHAR(ROUND(100.0*m2_rows/NULLIF(m2_expected_rows,0),4)) FROM pub
+   UNION ALL SELECT 'share_LOW', TO_VARCHAR(ROUND(low::FLOAT/NULLIF(m2_rows,0),6)) FROM pub
+   UNION ALL SELECT 'share_MID', TO_VARCHAR(ROUND(mid::FLOAT/NULLIF(m2_rows,0),6)) FROM pub
+   UNION ALL SELECT 'share_HIGH', TO_VARCHAR(ROUND(high::FLOAT/NULLIF(m2_rows,0),6)) FROM pub
+   UNION ALL SELECT 'auditoria_filas', TO_VARCHAR(audit_rows) FROM aud
+   ORDER BY metrica;
+   ```
+
+   `frescura_*` normaliza ambos extremos a `TIMESTAMP_NTZ`: `published_at::TIMESTAMP_NTZ`
+   y `CONVERT_TIMEZONE('UTC', CURRENT_TIMESTAMP())::TIMESTAMP_NTZ`. Se elige UTC explícito
+   para no depender de la zona de sesión ni mezclar `TIMESTAMP_NTZ` con `TIMESTAMP_LTZ`.
+   Los denominadores quedan separados: `cobertura_m2_pct = 84 220 / 88 113 = 95.5818 %`
+   (población elegible del manifiesto) y `publicacion_m2_pct = 84 220 / 84 220 = 100.0000 %`
+   (filas esperadas del conjunto M2 V1); `m2_entities` no se usa como denominador.
+
+   Umbrales y acción: frescura `> 1440 min` (I2, marcar obsoleta), cobertura `< 95 %`
+   (I2, bloquear promoción), deriva `> 10 pp` (I2, reportar). Referencias de segmento:
+   `LOW 0.3492`, `MID 0.3196`, `HIGH 0.3312`. Resultado de la corrida real y lectura:
+   `docs/evidencias/A1_A2_monitoreo_I2.md`. La alerta controlada de `1 500 min` es de `I3`
+   en `DEV_I3.A2_MONITOR_ALERTS`; `I2` no escribe ese esquema.
+
+5. **Verificación `R_AUDITOR`.** Con el rol `R_AUDITOR`:
+
+   ```sql
+   SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL;              -- 1 (X0)
+   SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL; -- 170 736
+   -- V_O2_PUBLISHED_OPERATIVE no debe ser legible con R_AUDITOR
+   ```
+
+   Grants: `SELECT` sobre `V_O2_PUBLISHED_CONTROL` y
+   `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL`; sin acceso a candidatos, tablas internas ni
+   etiquetas.
+
+6. **Cierre.** No se envían consultas después de la verificación final. La reconciliación
+   de los `publication_id` de X0 está en `docs/evidencias/O2_aceptacion_I2.md` §8.
+
 ## Resultado de la corrida de control (resumen sanitizado)
 
 | Prueba | Esperado | Observado |

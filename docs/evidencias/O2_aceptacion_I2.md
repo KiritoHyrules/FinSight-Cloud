@@ -2,9 +2,10 @@
 
 Evidencia sanitizada de la tarjeta O2/P1/X0. Identidades funcionales `I1`, `I2` e `I3`;
 entorno `EXAMEN_G9.DEV_I2` sobre `WH_PC4` (X-Small, `auto_suspend=60 s`). Sin datos reales,
-sin credenciales y sin account locators. Los QID completos y los `publication_id` se
-conservan en el registro privado `.private/o2/RESUMEN_QIDS.md`; aquí se citan con prefijo
-de ocho caracteres.
+sin credenciales y sin account locators. Los QID completos y las salidas íntegras se
+conservan en el registro privado `.private/o2/RESUMEN_QIDS.md`; aquí los QID se citan con
+prefijo de ocho caracteres. Los `publication_id` de control/publicación son UUID de objetos
+gobernados (sin datos personales) y se documentan completos en la reconciliación de §8.
 
 ## 1. Revisión del PR #3 (`HEAD e7c9687`) — óptica I2
 
@@ -100,7 +101,7 @@ verificación final para permitir la suspensión de `WH_PC4`.
 
 ## 7. Publicación real M1 + M2 V1 en `EXPERIMENTAL_ORDINAL` (2026-12-07)
 
-Corrida real con `USER_I2_ALEXANDER` / `R_DEV_I2` / `WH_PC4` / `EXAMEN_G9.DEV_I2`.
+Corrida real con la identidad individual de I2 (`R_DEV_I2`) / `WH_PC4` / `EXAMEN_G9.DEV_I2`.
 No se consultaron `V2`, `period_9`, `PC3`, `PC4`, `PC4_G9_R20261206T160021` ni
 `DEV_I3`. Script reproducible: `sql/publicacion/10_publicacion_real_experimental_m1_m2.sql`.
 No se usó `Start-Sleep`.
@@ -180,4 +181,43 @@ verificación de no interferencia confirmó que el puntero `CONTROL` y los punte
 No se enviaron consultas después de la verificación final `FINAL_SCOPES` /
 `FINAL_POINTERS`; `WH_PC4` queda para suspenderse por `auto_suspend=60`. Los IDs
 completos y los QID íntegros están en `.private/o2/RESUMEN_QIDS.md`; esta evidencia
-pública usa prefijos de ocho caracteres.
+pública usa prefijos de ocho caracteres para QID.
+
+## 8. Reconciliación de los `publication_id` históricos de X0
+
+X0 es un control sintético (`TEST-001`, `demo-v1`, `P1M`, `TEST-C1`, resultado `2.5`); no
+es una predicción real ni se usa para evaluar modelos. Cada `O2_RESET_CONTROL_X0` reemite
+el mismo fixture bajo un `publication_id` nuevo, por lo que un mismo `run_id` puede tener
+más de una publicación histórica. Esta sección fija qué UUID corresponde a qué ejecución.
+
+### 8.1 Par solicitado: previo/supersedido inicial v0.1 y vigente
+
+| Rol | `publication_id` | `run_id` | `operation_id` | Origen / contexto de creación | Evidencia exacta |
+|---|---|---|---|---|---|
+| Previo/supersedido — instalación inicial v0.1 (antes del redespliegue multi-entidad) | `8a5ba7fb-b837-4193-b4eb-a418e70e48ed` | `RUN-X0-M1-T1-20261206` | `op-321d7bd6c9224f8c591a54f25cd97eb0a3011845b89ca9de2e98003132e54f1b` | Suite inicial de 5 pruebas O2 (2026-12-06), Prueba 5; alcance `CONTROL`; estado heredado `PUBLISHED`/`APPROVED`; `supersedes=NULL` | `.private/o2/RESUMEN_QIDS.md` §«Resultados de las 5 pruebas», Prueba 5 (QID `01c8e71a…`) |
+| Vigente — tras `O2_RESET_CONTROL_X0` | `14724a1a-51dc-4940-b365-918bae594e77` | `RUN-X0-CONTROL-I3-20261207` | `op-321d7bd6c9224f8c591a54f25cd97eb0a3011845b89ca9de2e98003132e54f1b` | Reset y republicación de la corrida incremental/coexistencia (2026-12-07); alcance `CONTROL`; `PUBLISHED`/`EXPERIMENTAL`; puntero `CONTROL` `GOVERNED_PUBLICATION` v1 | `.private/o2/RESUMEN_QIDS.md` §«O2 incremental» y §«coexistencia» (QIDs `01c8e854…`, `01c8e9d4…`); `docs/evidencias/O2_aceptacion_I2.md` §4 y §7; `docs/evidencias/MANIFIESTO_GOBERNADO_P2.md` |
+
+### 8.2 Identificadores intermedios del mismo `run_id` (conciliación con I3)
+
+| Rol | `publication_id` | `run_id` | `operation_id` | Origen / contexto de creación | Evidencia exacta |
+|---|---|---|---|---|---|
+| Primera publicación del `run_id` de control | `5f5c1ba3-3ace-4688-ba90-4b839804d4f0` | `RUN-X0-CONTROL-I3-20261207` | `op-321d7bd6c9224f8c591a54f25cd97eb0a3011845b89ca9de2e98003132e54f1b` | Corrida «X0 CONTROL vigente + conciliación F1 C1/C2» (2026-12-07), antes del redeploy multi-entidad | `.private/o2/RESUMEN_QIDS.md` §«X0 CONTROL vigente…» (QIDs `01c8e7f6…`) |
+| Publicación consumida por I3 | `1be659d7-1f68-4025-ba8d-1b7d789d10c3` | `RUN-X0-CONTROL-I3-20261207` | `op-321d7bd6c9224f8c591a54f25cd97eb0a3011845b89ca9de2e98003132e54f1b` | Reset de la corrida incremental multi-entidad; es el UUID que I3 registró al consumir `V_O2_PUBLISHED_CONTROL` | `evidence/X0_consumo_i3.md`; `docs/matrices/contribuciones/I3/B5_aceptacion.csv`; `.private/o2/RESUMEN_QIDS.md` §«restauración gobernada, multi-entidad…» (QID `01c8e826…`) |
+| Vigente | `14724a1a-51dc-4940-b365-918bae594e77` | `RUN-X0-CONTROL-I3-20261207` | `op-321d7bd6c9224f8c591a54f25cd97eb0a3011845b89ca9de2e98003132e54f1b` | Reset final de la corrida incremental/coexistencia; el puntero `CONTROL` apunta a este UUID | `.private/o2/RESUMEN_QIDS.md` §«O2 incremental» y §«coexistencia»; `docs/evidencias/O2_aceptacion_I2.md` §4 |
+
+### 8.3 Lectura de la reconciliación
+
+- `5f5c1ba3…`, `1be659d7…` y `14724a1a…` comparten `run_id`
+  `RUN-X0-CONTROL-I3-20261207` porque son **tres reset/republicaciones del mismo control**,
+  no tres ejecuciones predictivas distintas. El `operation_id` se mantiene estable porque
+  el payload sintético es idéntico.
+- El UUID que consumió I3 (`1be659d7…`) es histórico: quedó supersedido por el reset final
+  que dejó vigente `14724a1a…`. `evidence/X0_consumo_i3.md` conserva el ID que I3 vio en su
+  verificación; `docs/evidencias/O2_aceptacion_I2.md` y el manifiesto conservan el vigente.
+- `8a5ba7fb…` es la instalación inicial v0.1, con otro `run_id`
+  (`RUN-X0-M1-T1-20261206`) y el estado heredado `PUBLISHED`/`APPROVED`; también quedó
+  supersedida y no corresponde al puntero actual.
+- Resultado: **reconciliado**. Hay un único `publication_id` vigente por `run_id`
+  (`14724a1a…` para el control actual) y los IDs previos quedan identificados con su
+  ejecución y evidencia. Esta sección se elaboró solo con lectura de documentación y del
+  registro privado; no se ejecutó DDL/DML ni se movieron punteros.

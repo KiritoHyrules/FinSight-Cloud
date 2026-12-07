@@ -136,10 +136,8 @@ en la consulta comparativa del agregado mensual. El reintento con el alias
 corregido completó la validación y el despliegue. Las ejecuciones y sus QID
 constan en el historial restringido bajo `FIN-I3-U2-LIVE-`.
 
-F1 y F6 esperan la conciliación de la pantalla y de los CSV en las sesiones
-reales. I2 recibió el aviso para iniciar el perfil restringido. F8 requiere
-repetir las dos selecciones con los KPI de esta revisión. F5 sigue pendiente
-de observación en el tablero y de comprobación durante la restauración aislada.
+I2 recibió el aviso para iniciar la sesión restringida. La matriz B5
+conserva las verificaciones por perfil y la evidencia de F5.
 
 ## Sesión restringida verificada
 
@@ -152,12 +150,39 @@ Los dos CSV incluyeron la clave gobernada de U y excluyeron V. Las capturas,
 CSV y referencias QID se conservan en evidencia restringida
 `F6-restricted-cb5c889`.
 
-- **F1:** `PASS` del ámbito U en ambos cortes. Pendiente conciliar pantalla
-  y CSV de U+V en esta revisión.
-- **F6:** `PASS` del perfil restringido. Para el cierre conjunto, falta la
-  sesión completa sobre C1/C2 con sus totales, detalle y CSV de U+V.
+- **F1:** `PASS` del ámbito U en ambos cortes.
+- **F6:** `PASS` del perfil restringido, con control negativo de V.
 - **F8:** repetir con I1 en U+V, `period_1`, cohorte 7 y mes ordinal 11. En C1
   registrar la decisión vinculada a M1 y la referencia de persistencia. En C2
   registrar la decisión con M2 V1 y la revisión exploratoria de INDEX_LOW.
   Guardar captura y CSV de cada selección para conciliar los KPI y registrar
   la decisión del participante en B6.
+
+## Sesión completa y decisiones de la revisión gobernada
+
+El participante del perfil completo confirmó su sesión en Snowsight el
+7 de diciembre, entre 15:22 y 15:32 PET. En `cb5c889` seleccionó C1 y C2,
+`period_1`, cohorte 7 y mes ordinal 11. Los seis KPI reportados concilian
+con el SQL del ámbito U+V. K03/K04 también concilian con el oráculo
+independiente, dentro de `1e-6`. Los cuatro desgloses por corte y mes
+coinciden en filas y sumas con SQL y el agregado mensual. Los resultados
+M1 y M2 V1 reportados coinciden con la publicación experimental vigente.
+
+Las cinco capturas de la sesión completa se cotejaron con los QID del
+despliegue y los valores reportados por el participante. El participante confirmó que sus dos CSV coinciden con
+la pantalla. Los originales de esa sesión quedan pendientes de incorporación
+en la evidencia restringida. La sesión restringida conserva sus cuatro
+capturas y dos CSV ya verificados.
+
+- **F1 · PASS.** C1 y C2 quedaron conciliados con el oráculo en U y U+V.
+- **F6 · PASS.** Las dos identidades completaron la comprobación del tablero
+  real. La verificación directa de los artefactos de U acreditó que V quedó
+  excluido del detalle y la exportación.
+- **F8 · PARTIAL documental.** Las decisiones para C1/M1 y C2/M2 se registraron
+  en B6 con `cb5c889`; falta incorporar los dos CSV de la sesión completa al
+  expediente de esta revisión.
+
+Para revisión cruzada, contrastar las filas de B5 y B6 con los registros
+restringidos `F6-restricted-cb5c889`, `F6-full-F8-cb5c889` y las consultas
+etiquetadas `FIN-I3-U2-LIVE-`. Reproducir C1/C2 en Snowsight con las dos
+identidades aprobadas y descargar los CSV del mismo filtro.

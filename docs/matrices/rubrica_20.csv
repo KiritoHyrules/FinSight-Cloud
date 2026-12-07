@@ -1,5 +1,5 @@
 indicador,criterio,responsable,tarjeta_o_prueba,estado,puntaje,evidencia
-C1.1,Versiones/corte PC3-PC4-examen,I2,O1 B1,PENDIENTE,,
+C1.1,Versiones/corte PC3-PC4-examen,I2,O1 B1,CON EVIDENCIA,,"B1 y B7 consolidados con versiones, cortes, ejecuciones y reconciliacion de X0"
 C1.2,Dos KPI y exploración multidimensional,I3,U2 F1,PENDIENTE,,
 C1.3,Corrección histórica y perfiles heredados,I3,O1/U2 F1/F6,PENDIENTE,,
 C2.1,Unidad/instante/horizonte/objetivo,I1,G1/D1/M1/M2,CON EVIDENCIA PARCIAL,,G1 v0.1 y docs/handoff/M1_scoring_handoff.md: unidad índice 0-5; horizonte P1M para M1 y ASSIGN para M2; instante ordinal; disponibilidad histórica no acreditada
@@ -10,12 +10,12 @@ C3.1,M1 entrenado cloud,I1,M1,CON EVIDENCIA,,Ajuste y congelación en DEV_I1; ar
 C3.2,M2 ajustado cloud y elección,I3,M2,CON EVIDENCIA,,"M2 ajustado y evaluado en cloud: BUILD 417208, VALIDATION 84220, reservada 86420/89361. Criterio congelado cumplido (0.285327 vs 0.086912). EXPERIMENTAL"
 C3.3,Referencias equivalentes,I1,M1/M2 F3,CON EVIDENCIA,,Referencias comparables en M1 (persistencia) y M2 (SIGN_REFERENCE) sobre la misma poblacion y ventana
 C3.4,"Métricas, cobertura, errores por segmento",I1,M1/M2 B3,CON EVIDENCIA,,"B3 con 12 filas de M1 y 2 de M2; cobertura, segmentos y errores explicados en los informes 03"
-C3.5,Decisiones de uso verificables,I3,M1/M2/U2 B6,PENDIENTE,,
-C4.1,"Inferencia versionada, reenvío e integral",I2,P2 F4/F9,CON EVIDENCIA PARCIAL,,Pipeline base y publicacion por conjuntos integrados; falta el manifiesto gobernado con publicaciones reales
-C4.2,Bloqueo y recuperación,I2,P2/U2 F5,CON EVIDENCIA PARCIAL,,Restauracion gobernada y coexistencia por tarea integradas; falta acreditarlo con publicaciones reales
-C4.3,Permisos efectivos,I3,U2 F6,PENDIENTE,,
-C4.4,Monitoreo y alerta,I3,A1/A2/A3 F7,CON EVIDENCIA PARCIAL,,docs/monitoreo/A1_definicion.md: cobertura con denominador independiente; antigüedades separadas; acceso indebido efectivo. Falta la demostración
-C5.1,Tablero observado y modelos diferenciados,I3,U2,PENDIENTE,,
-C5.2,Decisión reproducible,I3,U2 F8,PENDIENTE,,
-C5.3,Repositorio y evidencias F1 a F9,I1,E1/E2/E3/Z1,CON EVIDENCIA PARCIAL,,"Informes 03, 05 y este cierre, B3 con M1 y artefacto congelado de M2; evidencia completa en zona privada"
+C3.5,Decisiones de uso verificables,I3,M1/M2/U2 B6,CON EVIDENCIA,,B6 con dos decisiones de uso justificadas y trazabilidad numerica en el informe 5
+C4.1,"Inferencia versionada, reenvío e integral",I2,P2 F4/F9,CON EVIDENCIA PARCIAL,,"Publicacion real M1/M2, reenvio idempotente y manifiesto gobernado; F4 documentado sobre datos reales"
+C4.2,Bloqueo y recuperación,I2,P2/U2 F5,CON EVIDENCIA PARCIAL,,"Restauracion gobernada, dos versiones y conservacion de publicaciones reales; aceptacion visual F5 registrada"
+C4.3,Permisos efectivos,I3,U2 F6,CON EVIDENCIA PARCIAL,,Ambitos full/segment aislados en SQL y verificadores de pares rol-privilegio; falta la aceptacion con el segundo perfil real
+C4.4,Monitoreo y alerta,I3,A1/A2/A3 F7,CON EVIDENCIA PARCIAL,,A1 con cobertura y deriva cumplidas y alerta mostrada; payload_hash y zona de published_at sin acreditar
+C5.1,Tablero observado y modelos diferenciados,I3,U2,CON EVIDENCIA PARCIAL,,Tablero con descriptivo y modelos separados y ambitos por rol; falta exploracion agregado-detalle
+C5.2,Decisión reproducible,I3,U2 F8,CON EVIDENCIA,,"F8: dos selecciones reproducibles con KPI y modelo, CSV coincidente y decision registrada"
+C5.3,Repositorio y evidencias F1 a F9,I1,E1/E2/E3/Z1,CON EVIDENCIA PARCIAL,,"Informes 03 y 05, B3 con 16 filas y artefacto congelado; evidencia completa en zona privada"
 C5.4,"Defensa, límites y condiciones",I1,"Z1, los tres",PENDIENTE,,
