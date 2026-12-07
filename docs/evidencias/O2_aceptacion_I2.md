@@ -91,8 +91,93 @@ sql/publicacion/04_procedimiento_publicacion.sql
 sql/publicacion/05_vistas_consumo.sql
 sql/publicacion/06_fixtures_y_punteros.sql
 sql/publicacion/pruebas/09_prueba_integracion_m1_m2_experimental.sql
+sql/publicacion/10_publicacion_real_experimental_m1_m2.sql
 ```
 
 Los QID completos, `publication_id` y salidas íntegras quedan en el registro privado
 autorizado (`.private/o2/RESUMEN_QIDS.md`). No se enviaron consultas después de la
 verificación final para permitir la suspensión de `WH_PC4`.
+
+## 7. Publicación real M1 + M2 V1 en `EXPERIMENTAL_ORDINAL` (2026-12-07)
+
+Corrida real con `USER_I2_ALEXANDER` / `R_DEV_I2` / `WH_PC4` / `EXAMEN_G9.DEV_I2`.
+No se consultaron `V2`, `period_9`, `PC3`, `PC4`, `PC4_G9_R20261206T160021` ni
+`DEV_I3`. Script reproducible: `sql/publicacion/10_publicacion_real_experimental_m1_m2.sql`.
+No se usó `Start-Sleep`.
+
+### Acceso efectivo a `DEV_I1`
+
+| Vista | Verificación | Resultado |
+|---|---|---|
+| `V_M1_SCORING_INPUT` | `SELECT` sobre cohorte 7 / mes 11 / `m1-liab-v1` | 86 516 filas, 86 516 entidades |
+| `V_M1_FROZEN_COEFFICIENTS` | `SELECT` de metadatos y coeficientes | 1 fila, `slope=0.9011248169137838`, `intercept=0.3252297923311551` |
+| `V_M2_SAVINGS_INPUT_V1` | `SELECT` sobre cohorte 7 / meses 9–11 | 257 193 filas; 84 220 elegibles tras la ventana consecutiva |
+| `V_M2_SAVINGS_METADATA_V1` | `SELECT` de metadatos | 6 filas (acceso ya otorgado) |
+
+QIDs de acceso: `01c8ea12…` (contexto y conteos).
+
+### Artefactos publicados
+
+| Tarea | `run_id` | `publication_id` | `operation_id` | `input_hash` | `config_hash` | `model_version` |
+|---|---|---|---|---|---|---|
+| M1 | `RUN-M1-REAL-EXPORD-20261207` | `75cb6f85…` | `op-e78d9538…` | `1400263c625c6907a71db7b81a94808f0d1d9b84ec25669073d963f1786deec1` | `3d53685af1f9644e34b39f649d0f89dd93e7dcb8e6e04d82f3cc9a22fe726433` | `m1-ols-m1-liab-v1-3d53685af1f9-m1-fit-2` |
+| M2 V1 | `RUN-M2-REAL-EXPORD-20261207` | `0d08fa8b…` | `op-7eb191bb…` | `f46028c43dd758088b38c536d211dc22d7910712366bb2da8b38543e56c4fc4f` | `bbd2d79298cd1b7a3a6e39523ac80d95c11f87be241c762e8b5938dab3fc198a` | `m2-savings-segmentation-v1` |
+
+Metadatos comunes: `dataset_version='m1-liab-v1'`, `axis_version='ordinal-cohort-month/v1'`,
+`prediction_cohort=7`, `prediction_month=11`, `instant_kind='ORDINAL_EXPERIMENTAL'`,
+`prediction_at NULL`, `status='PUBLISHED'`, `use_status='EXPERIMENTAL'`.
+M1: `input_cut='m1-scoring-ordinal-cohort7-month11-v1'`, `horizon='P1M'`,
+`result_kind='QUANTITATIVE'`. M2 V1: `input_cut='m2-savings-ordinal-v1'`,
+`horizon='ASSIGN'`, `result_kind='SEGMENT'`.
+`generated_at` registrado: `2026-12-07 08:24:38.267000`; `published_at`:
+`2026-12-07 08:24:38.466000` (`TIMESTAMP_NTZ`).
+
+### Conteos y segmentos
+
+| Verificación | Esperado | Observado | Estado |
+|---|---|---|---|
+| Filas M1 | 86 516 | 86 516; 86 516 entidades; 1 `operation_id` | `PASS` |
+| Filas M2 V1 | 84 220 | 84 220; 84 220 entidades; 1 `operation_id` | `PASS` |
+| Total `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` | 170 736 | 170 736; 2 tareas | `PASS` |
+| Nulos M1/M2 (`entity_key`, `input_hash`, `payload_hash`, `operation_id`, identidad ordinal) | 0 | 0 | `PASS` |
+| Duplicados por entidad/tarea | 0 | 0 | `PASS` |
+| `INDEX_LOW` | ~0.3492 | 29 408 / 84 220 = 0.349181 | `PASS` |
+| `INDEX_MID` | ~0.3196 | 26 916 / 84 220 = 0.319592 | `PASS` |
+| `INDEX_HIGH` | ~0.3312 | 27 896 / 84 220 = 0.331228 | `PASS` |
+| `V_O2_PUBLISHED_CONTROL` | 1 fila X0 | 1 fila; `14724a1a…` | `PASS` |
+| `V_O2_PUBLISHED_OPERATIVE` | 0 filas | 0 filas | `PASS` |
+
+QIDs principales: registro M1 `01c8ea18…`; registro M2 `01c8ea18…`; publicación M1
+`01c8ea18…`; publicación M2 `01c8ea18…`; verificación de conteos `01c8ea19…`.
+
+### F4, F5 y F9
+
+| Prueba | Esperado | Observado | Estado | QID |
+|---|---|---|---|---|
+| F4 · reenvío exacto M1 | `IDEMPOTENT_NOOP`; publicación, puntero y `lock_version` sin cambio | `IDEMPOTENT_NOOP`; `75cb6f85…`, lock 1, 86 516 filas | `PASS` | `01c8ea1d…` |
+| F4 · reenvío exacto M2 | `IDEMPOTENT_NOOP`; publicación, puntero y `lock_version` sin cambio | `IDEMPOTENT_NOOP`; `0d08fa8b…`, lock 1, 84 220 filas | `PASS` | `01c8ea1d…` |
+| F5 · salida incompleta/inexistente | bloqueo sin publicar | `CANDIDATE_NOT_FOUND`; auditoría `PUBLISH_BLOCKED` | `PASS` | `01c8ea1d…` |
+| F5 · restauración gobernada no-op | no mover el puntero real | `IDEMPOTENT_NOOP`; auditoría `RESTORE_NOOP` | `PASS` | `01c8ea1d…` |
+| F5 · objetivo inválido | `RESTORE_BLOCKED` sin mover el puntero | `RESTORE_BLOCKED`; publicación real intacta | `PASS` | `01c8ea1d…` |
+| F5 · dos versiones válidas y restauración | publicar V1/V2 y restaurar V1; auditoría; sin tocar CONTROL/EXPERIMENTAL_ORDINAL | test 08: `MULTI_V1`, `MULTI_V2`, `RESTORE_MULTI`, `FAIL_CLOSED`, `SCOPE_ISOLATION` = `PASS` | `PASS` | `01c8ea1b…`, `01c8ea1c…` |
+| F9 · trazabilidad M1 | un `run_id` enlaza candidato, publicado, auditoría y vista | 86 516 en las cuatro etapas; 1 `publication_id`; 1 `operation_id` | `PASS` | `01c8ea1d…` |
+| F9 · trazabilidad M2 | un `run_id` enlaza candidato, publicado, auditoría y vista | 84 220 en las cuatro etapas; 1 `publication_id`; 1 `operation_id` | `PASS` | `01c8ea1d…` |
+
+La prueba 08 se ejecutó con datos sintéticos `ME-TEST` en el alcance `CONSUMER`; su
+verificación de no interferencia confirmó que el puntero `CONTROL` y los punteros
+`EXPERIMENTAL_ORDINAL` de M1/M2 conservaron `operation_id` y `lock_version`.
+
+### Grants
+
+- `GRANT SELECT ON VIEW EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL TO ROLE R_AUDITOR`
+  re-aplicado/verificado · `01c8ea1e…`.
+- `GRANT SELECT ON VIEW EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL TO ROLE R_AUDITOR`
+  re-aplicado/verificado · `01c8ea1e…`.
+- `SHOW GRANTS` devuelve `SELECT` a `R_AUDITOR` y `OWNERSHIP` de `R_DEV_I2` en ambas vistas.
+
+### Cierre
+
+No se enviaron consultas después de la verificación final `FINAL_SCOPES` /
+`FINAL_POINTERS`; `WH_PC4` queda para suspenderse por `auto_suspend=60`. Los IDs
+completos y los QID íntegros están en `.private/o2/RESUMEN_QIDS.md`; esta evidencia
+pública usa prefijos de ocho caracteres.

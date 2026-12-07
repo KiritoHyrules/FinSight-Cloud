@@ -1,0 +1,314 @@
+-- Publicación real M1 + M2 V1 bajo el alcance EXPERIMENTAL_ORDINAL.
+-- Identidad de ejecución: USER_I2_ALEXANDER / R_DEV_I2 / WH_PC4 / EXAMEN_G9.DEV_I2.
+-- Entradas autorizadas: EXAMEN_G9.DEV_I1.V_M1_SCORING_INPUT,
+--   V_M1_FROZEN_COEFFICIENTS y V_M2_SAVINGS_INPUT_V1.
+-- No consulta V2, period_9, PC3, PC4, PC4_G9_R20261206T160021 ni DEV_I3.
+-- No usa Start-Sleep. El warehouse se deja suspender por auto_suspend=60.
+--
+-- M1: ruta ordinal, cohorte 7, mes 11, horizonte P1M, result_kind QUANTITATIVE.
+--   Coeficientes leídos de V_M1_FROZEN_COEFFICIENTS (no se copian a mano).
+-- M2 V1: misma cohorte 7, ventana consecutiva 9-11, ancla 11, horizonte ASSIGN,
+--   result_kind SEGMENT. Se replican la elegibilidad y la escala congelada de
+--   models/m2/frozen_validate_v1.sql y models/m2/frozen_artifact_v1.json.
+--
+-- Idempotencia: si la corrida ya está publicada, no se reinsertan candidatos y la
+-- publicación devuelve IDEMPOTENT_NOOP. Si quedaron candidatos de un intento
+-- parcial no publicado, se eliminan solo para el run_id propio antes de reinsertar.
+
+SET P_AXIS = 'ordinal-cohort-month/v1';
+SET P_DS = 'm1-liab-v1';
+SET P_M1_CUT = 'm1-scoring-ordinal-cohort7-month11-v1';
+SET P_M2_CUT = 'm2-savings-ordinal-v1';
+SET P_M1_RUN = 'RUN-M1-REAL-EXPORD-20261207';
+SET P_M2_RUN = 'RUN-M2-REAL-EXPORD-20261207';
+SET P_M2_MODEL = 'm2-savings-segmentation-v1';
+SET P_GEN_AT = CURRENT_TIMESTAMP();
+SET P_PUB_AT = CURRENT_TIMESTAMP();
+
+-- Coeficientes y metadatos congelados de M1.
+SET P_M1_MODEL = (SELECT MODEL_VERSION FROM EXAMEN_G9.DEV_I1.V_M1_FROZEN_COEFFICIENTS);
+SET P_M1_CONFIG = (SELECT CONFIG_HASH FROM EXAMEN_G9.DEV_I1.V_M1_FROZEN_COEFFICIENTS);
+
+-- Huella canónica de la entrada efectiva M1: metadatos, conteo y contenido ordenado.
+SET P_M1_INPUT_HASH = (
+  SELECT SHA2(
+    'O2_M1_INPUT_V1'
+    || CHR(31) || 'M1'
+    || CHR(31) || MAX(c.MODEL_VERSION)
+    || CHR(31) || $P_DS
+    || CHR(31) || $P_M1_CUT
+    || CHR(31) || $P_AXIS
+    || CHR(31) || '7' || CHR(31) || '11' || CHR(31) || 'P1M'
+    || CHR(31) || TO_VARCHAR(COUNT(*))
+    || CHR(31) || COALESCE(LISTAGG(s.ENTITY_KEY || ':' || TO_VARCHAR(s.SAVINGS_INDEX, 'TM9'), '|')
+                           WITHIN GROUP (ORDER BY s.ENTITY_KEY), '<EMPTY>')
+    || CHR(31) || MAX(c.CONFIG_HASH)
+    || CHR(31) || TO_VARCHAR(MAX(c.SLOPE), 'TM9')
+    || CHR(31) || TO_VARCHAR(MAX(c.INTERCEPT), 'TM9')
+  , 256)
+  FROM (SELECT ENTITY_KEY, SAVINGS_INDEX
+        FROM EXAMEN_G9.DEV_I1.V_M1_SCORING_INPUT
+        WHERE COHORT_ID = 7 AND RELATIVE_MONTH = 11
+          AND DATASET_VERSION = $P_DS) s
+  CROSS JOIN EXAMEN_G9.DEV_I1.V_M1_FROZEN_COEFFICIENTS c
+);
+
+SET P_M1_OP = (
+  SELECT EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID_ORDINAL(
+    'M1', $P_M1_MODEL, $P_DS, $P_M1_CUT, $P_AXIS, 7, 11, 'P1M', $P_M1_INPUT_HASH)
+);
+
+-- Huella canónica M2: ventana elegible 9-11, conteo y contenido ordenado.
+SET P_M2_INPUT_HASH = (
+  WITH monthly_va AS (
+    SELECT ENTITY_KEY, COHORT_ID, RELATIVE_MONTH, SAVINGS_INDEX
+    FROM EXAMEN_G9.DEV_I1.V_M2_SAVINGS_INPUT_V1
+    WHERE COHORT_ID = 7 AND RELATIVE_MONTH BETWEEN 9 AND 11
+  ), hist_va AS (
+    SELECT ENTITY_KEY, COHORT_ID, RELATIVE_MONTH, SAVINGS_INDEX,
+           LAG(RELATIVE_MONTH) OVER (PARTITION BY ENTITY_KEY, COHORT_ID ORDER BY RELATIVE_MONTH) AS pm,
+           LAG(RELATIVE_MONTH, 2) OVER (PARTITION BY ENTITY_KEY, COHORT_ID ORDER BY RELATIVE_MONTH) AS fm,
+           LAG(SAVINGS_INDEX) OVER (PARTITION BY ENTITY_KEY, COHORT_ID ORDER BY RELATIVE_MONTH) AS ps,
+           LAG(SAVINGS_INDEX, 2) OVER (PARTITION BY ENTITY_KEY, COHORT_ID ORDER BY RELATIVE_MONTH) AS fs
+    FROM monthly_va
+  ), feat_va AS (
+    SELECT ENTITY_KEY,
+           SAVINGS_INDEX AS savings_level,
+           SAVINGS_INDEX - ps AS savings_change,
+           GREATEST(SAVINGS_INDEX, ps, fs) - LEAST(SAVINGS_INDEX, ps, fs) AS savings_range
+    FROM hist_va
+    WHERE RELATIVE_MONTH = 11 AND pm = 10 AND fm = 9
+      AND SAVINGS_INDEX IS NOT NULL AND ps IS NOT NULL AND fs IS NOT NULL
+  )
+  SELECT SHA2(
+    'O2_M2_INPUT_V1'
+    || CHR(31) || 'M2'
+    || CHR(31) || $P_M2_MODEL
+    || CHR(31) || $P_DS
+    || CHR(31) || $P_M2_CUT
+    || CHR(31) || $P_AXIS
+    || CHR(31) || '7' || CHR(31) || '11' || CHR(31) || 'ASSIGN'
+    || CHR(31) || TO_VARCHAR(COUNT(*))
+    || CHR(31) || COALESCE(LISTAGG(ENTITY_KEY || ':' || TO_VARCHAR(savings_level, 'TM9')
+                           || ':' || TO_VARCHAR(savings_change, 'TM9')
+                           || ':' || TO_VARCHAR(savings_range, 'TM9'), '|')
+                           WITHIN GROUP (ORDER BY ENTITY_KEY), '<EMPTY>')
+    || CHR(31) || '-0.1845396022'
+    || CHR(31) || '0.9375271839'
+    || CHR(31) || '3.201352133,0.01573919292,0.4693991381,0.892597158,1.86407524,1.654288295'
+    || CHR(31) || 'bbd2d79298cd1b7a3a6e39523ac80d95c11f87be241c762e8b5938dab3fc198a'
+  , 256)
+  FROM feat_va
+);
+
+SET P_M2_OP = (
+  SELECT EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID_ORDINAL(
+    'M2', $P_M2_MODEL, $P_DS, $P_M2_CUT, $P_AXIS, 7, 11, 'ASSIGN', $P_M2_INPUT_HASH)
+);
+
+-- Limpieza exclusiva de candidatos propios de una corrida previa no publicada.
+DELETE FROM EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
+WHERE run_id = $P_M1_RUN
+  AND NOT EXISTS (SELECT 1 FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+                  WHERE run_id = $P_M1_RUN);
+DELETE FROM EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE
+WHERE run_id = $P_M2_RUN
+  AND NOT EXISTS (SELECT 1 FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+                  WHERE run_id = $P_M2_RUN);
+
+-- Registro de candidatos M1 (86 516 esperados).
+INSERT INTO EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE (
+  record_id, run_id, operation_id, model_task, model_version, entity_key,
+  prediction_at, horizon, input_cut, dataset_version, generated_at,
+  instant_kind, axis_version, prediction_cohort, prediction_month,
+  result_kind, result_num, result_label, score, status, use_status,
+  input_hash, payload_hash, created_at
+)
+SELECT
+  UUID_STRING(),
+  $P_M1_RUN,
+  $P_M1_OP,
+  'M1',
+  c.MODEL_VERSION,
+  s.ENTITY_KEY,
+  NULL::TIMESTAMP_NTZ,
+  'P1M',
+  $P_M1_CUT,
+  $P_DS,
+  $P_GEN_AT,
+  'ORDINAL_EXPERIMENTAL',
+  $P_AXIS,
+  7,
+  11,
+  'QUANTITATIVE',
+  c.SLOPE * s.SAVINGS_INDEX + c.INTERCEPT,
+  NULL::VARCHAR,
+  NULL::FLOAT,
+  'CANDIDATE',
+  'EXPERIMENTAL',
+  $P_M1_INPUT_HASH,
+  EXAMEN_G9.DEV_I2.O2_CANONICAL_PAYLOAD_HASH_ORDINAL(
+    'M1', c.MODEL_VERSION, s.ENTITY_KEY, $P_AXIS, 7, 11, 'P1M', $P_M1_CUT,
+    $P_DS, 'QUANTITATIVE', c.SLOPE * s.SAVINGS_INDEX + c.INTERCEPT,
+    NULL::VARCHAR, NULL::FLOAT, 'CANDIDATE', 'EXPERIMENTAL', $P_M1_INPUT_HASH
+  ),
+  CURRENT_TIMESTAMP()
+FROM (SELECT ENTITY_KEY, SAVINGS_INDEX
+      FROM EXAMEN_G9.DEV_I1.V_M1_SCORING_INPUT
+      WHERE COHORT_ID = 7 AND RELATIVE_MONTH = 11
+        AND DATASET_VERSION = $P_DS) s
+CROSS JOIN EXAMEN_G9.DEV_I1.V_M1_FROZEN_COEFFICIENTS c
+WHERE NOT EXISTS (SELECT 1 FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+                  WHERE run_id = $P_M1_RUN)
+  AND (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I1.V_M1_SCORING_INPUT
+       WHERE COHORT_ID = 7 AND RELATIVE_MONTH = 11
+         AND DATASET_VERSION = $P_DS) = 86516;
+
+-- Registro de candidatos M2 V1 (84 220 elegibles esperados).
+INSERT INTO EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE (
+  record_id, run_id, operation_id, model_task, model_version, entity_key,
+  prediction_at, horizon, input_cut, dataset_version, generated_at,
+  instant_kind, axis_version, prediction_cohort, prediction_month,
+  result_kind, result_num, result_label, score, status, use_status,
+  input_hash, payload_hash, created_at
+)
+WITH monthly_va AS (
+  SELECT ENTITY_KEY, COHORT_ID, RELATIVE_MONTH, SAVINGS_INDEX
+  FROM EXAMEN_G9.DEV_I1.V_M2_SAVINGS_INPUT_V1
+  WHERE COHORT_ID = 7 AND RELATIVE_MONTH BETWEEN 9 AND 11
+), hist_va AS (
+  SELECT ENTITY_KEY, COHORT_ID, RELATIVE_MONTH, SAVINGS_INDEX,
+         LAG(RELATIVE_MONTH) OVER (PARTITION BY ENTITY_KEY, COHORT_ID ORDER BY RELATIVE_MONTH) AS pm,
+         LAG(RELATIVE_MONTH, 2) OVER (PARTITION BY ENTITY_KEY, COHORT_ID ORDER BY RELATIVE_MONTH) AS fm,
+         LAG(SAVINGS_INDEX) OVER (PARTITION BY ENTITY_KEY, COHORT_ID ORDER BY RELATIVE_MONTH) AS ps,
+         LAG(SAVINGS_INDEX, 2) OVER (PARTITION BY ENTITY_KEY, COHORT_ID ORDER BY RELATIVE_MONTH) AS fs
+  FROM monthly_va
+), feat_va AS (
+  SELECT ENTITY_KEY,
+         SAVINGS_INDEX AS savings_level,
+         SAVINGS_INDEX - ps AS savings_change,
+         GREATEST(SAVINGS_INDEX, ps, fs) - LEAST(SAVINGS_INDEX, ps, fs) AS savings_range
+  FROM hist_va
+  WHERE RELATIVE_MONTH = 11 AND pm = 10 AND fm = 9
+    AND SAVINGS_INDEX IS NOT NULL AND ps IS NOT NULL AND fs IS NOT NULL
+), standardized AS (
+  SELECT ENTITY_KEY,
+         (savings_level - 3.201352133) * 0.892597158 AS z_level,
+         (savings_change - 0.01573919292) * 1.86407524 AS z_change,
+         (savings_range - 0.4693991381) * 1.654288295 AS z_range
+  FROM feat_va
+), assigned AS (
+  SELECT ENTITY_KEY,
+         CASE WHEN z_level + z_change - z_range <= -0.1845396022 THEN 'INDEX_LOW'
+              WHEN z_level + z_change - z_range <= 0.9375271839 THEN 'INDEX_MID'
+              ELSE 'INDEX_HIGH' END AS segment
+  FROM standardized
+)
+SELECT
+  UUID_STRING(),
+  $P_M2_RUN,
+  $P_M2_OP,
+  'M2',
+  $P_M2_MODEL,
+  a.ENTITY_KEY,
+  NULL::TIMESTAMP_NTZ,
+  'ASSIGN',
+  $P_M2_CUT,
+  $P_DS,
+  $P_GEN_AT,
+  'ORDINAL_EXPERIMENTAL',
+  $P_AXIS,
+  7,
+  11,
+  'SEGMENT',
+  NULL::FLOAT,
+  a.segment,
+  NULL::FLOAT,
+  'CANDIDATE',
+  'EXPERIMENTAL',
+  $P_M2_INPUT_HASH,
+  EXAMEN_G9.DEV_I2.O2_CANONICAL_PAYLOAD_HASH_ORDINAL(
+    'M2', $P_M2_MODEL, a.ENTITY_KEY, $P_AXIS, 7, 11, 'ASSIGN', $P_M2_CUT,
+    $P_DS, 'SEGMENT', NULL::FLOAT, a.segment, NULL::FLOAT,
+    'CANDIDATE', 'EXPERIMENTAL', $P_M2_INPUT_HASH
+  ),
+  CURRENT_TIMESTAMP()
+FROM assigned a
+WHERE NOT EXISTS (SELECT 1 FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+                  WHERE run_id = $P_M2_RUN)
+  AND (SELECT COUNT(*) FROM feat_va) = 84220;
+
+-- Publicación real en bloque (un publication_id por run_id y alcance).
+CALL EXAMEN_G9.DEV_I2.O2_PUBLISH_PUBLICATION(
+  $P_M1_RUN, 'EXPERIMENTAL_ORDINAL', $P_PUB_AT, 'EXPERIMENTAL', FALSE
+);
+CALL EXAMEN_G9.DEV_I2.O2_PUBLISH_PUBLICATION(
+  $P_M2_RUN, 'EXPERIMENTAL_ORDINAL', $P_PUB_AT, 'EXPERIMENTAL', FALSE
+);
+
+-- Verificación de la publicación real.
+SELECT 'M1_PUBLISHED' AS CHECK_NAME,
+       COUNT(*) AS ROWS_TOTAL,
+       COUNT(DISTINCT ENTITY_KEY) AS DISTINCT_ENTITIES,
+       COUNT(DISTINCT OPERATION_ID) AS OPERATION_IDS,
+       MIN(INPUT_HASH) AS INPUT_HASH,
+       MIN(MODEL_VERSION) AS MODEL_VERSION,
+       MIN(HORIZON) AS HORIZON,
+       MIN(RESULT_KIND) AS RESULT_KIND
+FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL
+WHERE MODEL_TASK = 'M1';
+
+SELECT 'M1_NULLS' AS CHECK_NAME,
+       SUM(IFF(RESULT_NUM IS NULL, 1, 0)) AS NULL_RESULT_NUM,
+       SUM(IFF(PREDICTION_AT IS NOT NULL, 1, 0)) AS NON_NULL_PREDICTION_AT,
+       SUM(IFF(RESULT_LABEL IS NOT NULL, 1, 0)) AS NON_NULL_RESULT_LABEL,
+       SUM(IFF(PAYLOAD_HASH IS NULL, 1, 0)) AS NULL_PAYLOAD_HASH
+FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL
+WHERE MODEL_TASK = 'M1';
+
+SELECT 'M2_PUBLISHED' AS CHECK_NAME,
+       COUNT(*) AS ROWS_TOTAL,
+       COUNT(DISTINCT ENTITY_KEY) AS DISTINCT_ENTITIES,
+       COUNT(DISTINCT OPERATION_ID) AS OPERATION_IDS,
+       MIN(INPUT_HASH) AS INPUT_HASH,
+       MIN(MODEL_VERSION) AS MODEL_VERSION,
+       MIN(HORIZON) AS HORIZON,
+       MIN(RESULT_KIND) AS RESULT_KIND
+FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL
+WHERE MODEL_TASK = 'M2';
+
+SELECT 'M2_NULLS' AS CHECK_NAME,
+       SUM(IFF(RESULT_NUM IS NOT NULL, 1, 0)) AS NON_NULL_RESULT_NUM,
+       SUM(IFF(PREDICTION_AT IS NOT NULL, 1, 0)) AS NON_NULL_PREDICTION_AT,
+       SUM(IFF(RESULT_LABEL IS NULL, 1, 0)) AS NULL_RESULT_LABEL,
+       SUM(IFF(PAYLOAD_HASH IS NULL, 1, 0)) AS NULL_PAYLOAD_HASH
+FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL
+WHERE MODEL_TASK = 'M2';
+
+SELECT 'M2_SEGMENTS' AS CHECK_NAME, RESULT_LABEL AS SEGMENT,
+       COUNT(*) AS SEGMENT_N,
+       ROUND(COUNT(*) / SUM(COUNT(*)) OVER (), 6) AS POPULATION_SHARE
+FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL
+WHERE MODEL_TASK = 'M2'
+GROUP BY RESULT_LABEL
+ORDER BY RESULT_LABEL;
+
+SELECT 'TOTAL_EXPERIMENTAL' AS CHECK_NAME,
+       COUNT(*) AS ROWS_TOTAL,
+       COUNT(DISTINCT MODEL_TASK) AS TASKS,
+       SUM(IFF(MODEL_TASK = 'M1', 1, 0)) AS M1_ROWS,
+       SUM(IFF(MODEL_TASK = 'M2', 1, 0)) AS M2_ROWS,
+       SUM(IFF(PREDICTION_AT IS NOT NULL, 1, 0)) AS NON_NULL_PREDICTION_AT
+FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL;
+
+SELECT 'SCOPE_ISOLATION' AS CHECK_NAME,
+       (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL) AS CONTROL_ROWS,
+       (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_OPERATIVE) AS OPERATIVE_ROWS,
+       (SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED
+         WHERE PUBLICATION_SCOPE = 'CONSUMER') AS CONSUMER_PUBLISHED_ROWS;
+
+SELECT 'POINTERS' AS CHECK_NAME, POINTER_SCOPE, MODEL_TASK, POINTER_STATE,
+       PUBLICATION_ID, OPERATION_ID, LOCK_VERSION
+FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+WHERE POINTER_NAME = 'PREDICTIVE'
+ORDER BY POINTER_SCOPE, MODEL_TASK;
