@@ -35,16 +35,19 @@ Se acreditó el comportamiento histórico de los cortes para el caso testigo: el
 6. **Una sola apertura de prueba.** No hay una segunda ventana reservada para M1. Cualquier métrica posterior requiere etiquetas maduras acreditadas, que hoy no existen.
 7. **M2 no está ajustado todavía.** Su evaluación descriptiva no acredita seguimiento individual ni etiquetas de abandono.
 
-## Evidencias faltantes
+## Estado de M2 (parcial)
 
-- F2 de D1: ejecución de las dos instantáneas sobre una corrección real, más allá del caso testigo.
-- Acceso efectivo de I3: depende del `USAGE` de esquema pendiente.
-- Publicación y consumo extremo a extremo: el consumidor ordinal de M2 es del frente de F6 y aún no existe.
-- Alerta de F7 demostrada: la definición está escrita; la demostración es de I3.
+Calibración y validación reales sobre `m2-savings-ordinal-v1`: BUILD 417 208 entidades, VALIDATION 84 220 con cobertura 95.58 %, separación COMPOSITE 0.286669 frente a SIGN_REFERENCE 0.088372, y los tres segmentos por encima del 5 %. Decisión preliminar favorable al candidato, tal como exige el criterio pre-registrado.
 
-## Próximos pasos
+**F3-M2 queda PARTIAL.** La prueba reservada de M2 no se ejecutó: es de I3, una sola vez, sobre la interfaz V2 y con el artefacto congelado. El `config_hash` declarado sigue pendiente de su regla de canonicalización, así que hoy vale como identificador y no como prueba recomputable.
 
-1. Cerrar el `USAGE` de esquema y habilitar el ajuste real de M2.
-2. Ratificar la extensión ordinal y su incorporación compatible a `COMMON.md`.
-3. Cerrar la revisión cruzada de los PR de integración y avanzar la documentación de E1 con lo ya verificado.
-4. Demostrar la alerta de cobertura de F7 sobre una publicación de control.
+## Pendientes efectivos
+
+1. Canonicalización del `config_hash` de M2 — I3.
+2. Evaluación reservada de M2 — I3.
+3. Manifiesto del pipeline real con ambas publicaciones — I2.
+4. Reconciliación de los `publication_id` de X0 — I2 e I3.
+5. Aceptación del dashboard — I3.
+6. Monitoreo integrado: incorporación (I2) y demostración de la alerta (I3).
+
+Detalle y mapa de inserción en `docs/evidencias/CIERRE_Z1.md`.
