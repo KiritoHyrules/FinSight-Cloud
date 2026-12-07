@@ -10,7 +10,7 @@ consumidor existente tiene que cambiar para seguir leyendo v0.1.
 | Instante de predicción | `prediction_at`: UTC, según v0.1 | `prediction_at`: no aplica; identidad con `axis_version`, `prediction_cohort` y `prediction_month` |
 | `prediction_ordinal` | No aplica | Índice derivado para ordenar, nunca clave. En M1, `period + month − 13` |
 | `generated_at` | Fecha UTC de generación | Fecha UTC de generación; no acredita disponibilidad histórica |
-| Horizonte | Token normalizado de v0.1 | `P1M` para M1: un paso dentro de la misma cohorte; el objetivo es el mes siguiente |
+| Horizonte | Token normalizado de v0.1 | M1: `P1M`, objetivo del mes siguiente de la misma cohorte. M2: `ASSIGN`, asignación descriptiva, no pronóstico |
 | Corte | `input_cut` y reglas de v0.1 | `input_cut` identifica un manifiesto versionado; el corte declara eje, cohorte y mes. `cut_ordinal` se deriva y no sustituye esos campos |
 | Estado de uso | Según v0.1 y la evidencia | Siempre `EXPERIMENTAL`; no se promueve al puntero vigente de v0.1 |
 
@@ -31,6 +31,30 @@ consumidor existente tiene que cambiar para seguir leyendo v0.1.
   a la predicción declarada. Un índice coincidente no acredita compatibilidad
   ni disponibilidad. M1 no admite mes 12 como predictor para `P1M`.
 
+## M2: asignación descriptiva experimental
+
+- **Grano:** una asignación por entidad, cohorte y mes de asignación para una
+  versión de modelo. Mapear `entity_key` sin cambios y `cohort_id` →
+  `prediction_cohort`, `relative_month` del fin de ventana →
+  `prediction_month`. `prediction_at` es `NULL`; `generated_at` es el UTC
+  real de ejecución. El horizonte es `ASSIGN`.
+- **Observación:** en el mes `m`, usar `m−2`, `m−1` y `m` consecutivos, de
+  la misma entidad y cohorte, para nivel, cambio y dispersión. Versionar la
+  regla del ancla y de elegibilidad. Si falta una fila o un valor, excluir y
+  contar la ventana; cero observado sí cuenta. No usar etiquetas de abandono
+  ni presentar estabilidad entre cohortes como seguimiento individual.
+- **Corte:** `dataset_version` e `input_cut` deben coincidir con el manifiesto
+  autorizado y contener la cohorte, fase y los tres meses. Incluir la ventana
+  en la identidad canónica de la operación, como meses enteros dentro del
+  mismo eje; no inferir calendario. Para el recorte inicial de `m1-liab-v1`
+  se propone `m2-savings-ordinal-v1`, construcción en cohortes 1–5 y
+  validación en 7. La cohorte reservada queda fuera hasta coordinación.
+- **Resultado:** `result_kind = SEGMENT`; `result_label` es obligatorio y
+  pertenece al catálogo estable de esa versión, `result_num = NULL`.
+  `score = NULL` por defecto; si se usa, documentar por versión su significado,
+  escala, dirección y límites (p. ej., distancia al centroide, no
+  probabilidad). `use_status = EXPERIMENTAL`; no publicar en el puntero v0.1.
+
 ## Acuerdo mínimo solicitado
 
 **I2:** validar la identidad y el reenvío ordinal en un registro experimental
@@ -38,3 +62,6 @@ separado, sin tocar la publicación ni los punteros existentes. **I3:** mantener
 el tablero actual sobre la vista v0.1; confirmar que una eventual vista
 experimental se consuma por separado y no muestre ordinales como fechas. X0
 sigue usando el control sintético de v0.1 y no depende de esta extensión.
+La conformidad conceptual de I3 comunicada por Dirección no sustituye la
+revisión de esta versión por I2 e I3. Solo después de ambas conformidades se
+incorporará la extensión compatible a `COMMON.md`.
