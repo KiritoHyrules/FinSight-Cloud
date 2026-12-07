@@ -57,3 +57,19 @@ oráculo protegido. F6 requiere los ámbitos aprobados para ambas identidades
 y su validación en consultas, totales y exportaciones. F8 requiere dos trazas
 del participante en B6. El tablero actual admite una sola identidad y presenta
 los KPI descriptivos globales.
+
+## Control de ámbitos y exportación pendientes de despliegue
+
+Configurar en el JSON privado un objeto `viewers` con las identidades exactas
+confirmadas por I2. Cada identidad debe tener `{"scope": "full"}` o
+`{"scope": "segment", "auth_segment_id": "<clave gobernada>"}`.
+El campo anterior `authorized_user` se acepta solo cuando `viewers` está ausente.
+La consulta restringida liga corte, período y clave de ámbito antes de agregar
+el detalle protegido. Su pantalla y CSV incluyen K03/K04 de los meses 11–12.
+Las publicaciones ordinales y la alerta se consultan en el ámbito completo.
+
+Para F8, usar el perfil de ámbito completo y ejecutar C1 y C2 con cohorte 7,
+mes 11. Descargar el CSV en cada selección y asociarlo a la decisión de B6.
+El CSV usa los agregados de la pantalla e incluye corte, período y metadatos
+de los modelos disponibles. Validar el acceso del participante y el rol
+efectivo del propietario de la app al desplegar la nueva versión.
