@@ -58,18 +58,57 @@ y su validación en consultas, totales y exportaciones. F8 requiere dos trazas
 del participante en B6. El tablero actual admite una sola identidad y presenta
 los KPI descriptivos globales.
 
-## Control de ámbitos y exportación pendientes de despliegue
+## Cierre posterior al PR #30
 
-Configurar en el JSON privado un objeto `viewers` con las identidades exactas
-confirmadas por I2. Cada identidad debe tener `{"scope": "full"}` o
-`{"scope": "segment", "auth_segment_id": "<clave gobernada>"}`.
-El campo anterior `authorized_user` se acepta solo cuando `viewers` está ausente.
-La consulta restringida liga corte, período y clave de ámbito antes de agregar
-el detalle protegido. Su pantalla y CSV incluyen K03/K04 de los meses 11–12.
-Las publicaciones ordinales y la alerta se consultan en el ámbito completo.
+El 7 de diciembre a las 18:48 UTC se verificaron en el paquete live los
+archivos de la revisión `210a05f` y del JSON privado con tres viewers. Esta
+verificación cubre los archivos desplegados. F6 exige además dos sesiones
+reales y resultados de la ACL efectiva. Un viewer completo adicional
+participó en F8 y su evidencia está registrada en B5 y B6.
 
-Para F8, usar el perfil de ámbito completo y ejecutar C1 y C2 con cohorte 7,
-mes 11. Descargar el CSV en cada selección y asociarlo a la decisión de B6.
-El CSV usa los agregados de la pantalla e incluye corte, período y metadatos
-de los modelos disponibles. Validar el acceso del participante y el rol
-efectivo del propietario de la app al desplegar la nueva versión.
+La revisión de cierre requiere `viewers` en el archivo privado. Cada viewer
+completo necesita `{"scope": "full", "auth_segment_ids": ["<clave de U>",
+"<clave de V>"]}`. El restringido necesita `{"scope": "segment",
+"auth_segment_id": "<clave de U>"}`. Las claves son las que devuelve
+`AUTH_SEGMENT_ID` en las vistas gobernadas. U y V son etiquetas de los
+ámbitos acordados. El CSV restringido incluye `auth_segment_id` y los límites
+de meses. En la pantalla, «Explorar detalle de ahorro de K03 y K04» muestra por
+mes el recuento y la suma del índice por producto, con corte, período y claves
+de ámbito ligados en SQL.
+
+- **F1.** En C1 y C2, verificar que la ACL del propietario cubre U+V en ahorro
+  y digital para `period_1`. Comparar los seis valores del perfil completo
+  con la vista ACL del mismo ámbito. Conciliar K03/K04 contra el oráculo
+  independiente en cada población con tolerancia absoluta `1e-6`. Para cada
+  mes 11 y 12, sumar el detalle de productos y comparar filas y suma con
+  `V_AG_AHORRO_CORTE_ACL`. Conservar pantalla y CSV del mismo corte y perfil.
+- **F6.** Abrir el perfil completo y el restringido en sesiones independientes.
+  En ambos cortes, conciliar pantalla, detalle y CSV. Para el restringido,
+  verificar la exportación con la clave de U, la exclusión de V y la
+  indisponibilidad de publicaciones y alerta reservadas al perfil completo.
+- **F5.** La verificación de solo lectura del 7 de diciembre confirmó dos
+  publicaciones en mes ordinal 11 y cero en mes 10. Con C2 fijo, observar
+  11 → 10 → 11 en Snowsight, luego comprobar la versión que reaparece y el
+  descriptivo intacto durante la restauración aislada coordinada por I2.
+- **F7.** El caso controlado obtuvo `PASS` en Snowflake. La lectura posterior
+  confirmó la alerta persistida de 1500 frente a 1440 minutos y su acción
+  con responsable I2. B5 recoge la confirmación visual del participante
+  en el tablero.
+
+El diagnóstico posterior al PR #30 encontró cero ámbitos visibles para el
+rol propietario en los cortes C1/C2. El rol BI sí mostró dos claves físicas
+estables en ambos cortes. I2 debe confirmar la correspondencia U/V y la vía
+autorizada de lectura del propietario antes de desplegar esta revisión.
+Las consultas y QID se registraron en evidencia restringida bajo
+`FIN-I3-U2-ACL-` y `FIN-I3-U2-VERIFY-`.
+
+En el reintento de solo lectura con las dos claves observadas, el rol BI
+obtuvo K03/K04 dentro de `1e-6` en C1 y C2, para el par y para cada clave
+por separado. El detalle por producto concilió en cardinalidad y suma con
+el agregado autorizado para los meses 11 y 12 de ambos cortes y claves.
+Los seis KPI de la versión anterior, tomados conjuntamente, difirieron
+de la referencia ACL en ambos cortes. La consulta propuesta devolvió
+cero filas bajo el rol propietario. El reintento se conserva bajo
+`FIN-I3-U2-KEYS-`. Quedan pendientes el mapeo aprobado de las dos claves,
+la habilitación gobernada de lectura del propietario y la comprobación
+de pantalla y CSV en las dos sesiones.

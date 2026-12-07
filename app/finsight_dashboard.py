@@ -12,24 +12,46 @@ from x0_consumer import matches_publication
 KPIS = ("K01", "K02", "K03", "K04", "K05", "K06")
 PERIOD = "period_1"
 KPI_QUERY = """
-WITH period_check AS (
-    SELECT TARGET_CUT_ID
-    FROM PC4_G9_R20261206T160021.ANALYTICS.V_FACT_AHORRO_SELECCION
-    WHERE TARGET_CUT_ID = ?
-    GROUP BY TARGET_CUT_ID
-    HAVING COUNT(DISTINCT PERIOD) = 1 AND MIN(PERIOD) = ?
-       AND COUNT(PERIOD) = COUNT(*)
+WITH selection AS (
+    SELECT ?::VARCHAR AS CUT_ID, ?::VARCHAR AS PERIOD,
+           ?::VARCHAR AS SCOPE_1, ?::VARCHAR AS SCOPE_2
+),
+savings_scope AS (
+    SELECT COUNT(DISTINCT a.AUTH_SEGMENT_ID) AS SCOPES,
+           COUNT_IF(a.PERIOD IS NULL OR a.PERIOD <> s.PERIOD
+                    OR a.AUTH_SEGMENT_ID IS NULL
+                    OR a.AUTH_SEGMENT_ID NOT IN (s.SCOPE_1, s.SCOPE_2)) AS OTHER_ROWS
+    FROM PC4_G9_R20261206T160021.ANALYTICS.V_DETALLE_AHORRO_ACL a
+    JOIN selection s ON a.CUT_ID = s.CUT_ID
+),
+digital_scope AS (
+    SELECT COUNT(DISTINCT d.AUTH_SEGMENT_ID) AS SCOPES,
+           COUNT_IF(d.PERIOD IS NULL OR d.PERIOD <> s.PERIOD
+                    OR d.AUTH_SEGMENT_ID IS NULL
+                    OR d.AUTH_SEGMENT_ID NOT IN (s.SCOPE_1, s.SCOPE_2)) AS OTHER_ROWS
+    FROM PC4_G9_R20261206T160021.ANALYTICS.V_DETALLE_DIGITAL_ACL d
+    JOIN selection s ON d.CUT_ID = s.CUT_ID
 )
 SELECT k.CUT_ID, k.K01, k.K02, k.K03, k.K04, k.K05, k.K06
-FROM PC4_G9_R20261206T160021.ANALYTICS.V_PC4_KPI_CORTE k
-JOIN period_check p ON p.TARGET_CUT_ID = k.CUT_ID
+FROM PC4_G9_R20261206T160021.ANALYTICS.V_PC4_KPI_CORTE_ACL k
+JOIN selection s ON k.CUT_ID = s.CUT_ID
+CROSS JOIN savings_scope a
+CROSS JOIN digital_scope d
+WHERE a.SCOPES = 2 AND COALESCE(a.OTHER_ROWS, 0) = 0
+  AND d.SCOPES = 2 AND COALESCE(d.OTHER_ROWS, 0) = 0
 """
-SEGMENT_KPI_QUERY = """
-WITH monthly AS (
-    SELECT CLIENTE_ID, MONTH_NUMBER, SUM(INDICE_AHORRO) AS SAVINGS
+SAVINGS_DETAIL = """
+    SELECT CLIENTE_ID, MONTH_NUMBER, PRODUCT_CODE, INDICE_AHORRO
     FROM PC4_G9_R20261206T160021.ANALYTICS.V_DETALLE_AHORRO_ACL
-    WHERE CUT_ID = ? AND PERIOD = ? AND AUTH_SEGMENT_ID = ?
+    WHERE CUT_ID = ? AND PERIOD = ?
+      AND AUTH_SEGMENT_ID IN (?, ?)
       AND MONTH_NUMBER IN (11, 12) AND INDICE_AHORRO > 0
+"""
+SEGMENT_KPI_QUERY = f"""
+WITH detail AS ({SAVINGS_DETAIL}),
+monthly AS (
+    SELECT CLIENTE_ID, MONTH_NUMBER, SUM(INDICE_AHORRO) AS SAVINGS
+    FROM detail
     GROUP BY CLIENTE_ID, MONTH_NUMBER
 ),
 pairs AS (
@@ -43,6 +65,14 @@ SELECT AVG(IFF(S12 < S11, 1, 0)) AS K03,
 FROM pairs
 WHERE S11 > 0 AND S12 IS NOT NULL
 HAVING COUNT(*) > 0
+"""
+SAVINGS_DETAIL_QUERY = f"""
+WITH detail AS ({SAVINGS_DETAIL})
+SELECT PRODUCT_CODE, COUNT(*) AS SAVINGS_ROWS, SUM(INDICE_AHORRO) AS SAVINGS_SUM
+FROM detail
+WHERE MONTH_NUMBER = ?
+GROUP BY PRODUCT_CODE
+ORDER BY PRODUCT_CODE
 """
 ORDINAL_QUERY = """
 WITH ordinal AS (
@@ -105,15 +135,19 @@ def viewer_scope():
     if not isinstance(profile, dict):
         return None
     viewers = profile.get("viewers")
-    if viewers is None and "viewers" not in profile:
-        return ("full", None) if viewer == profile.get("authorized_user") else None
     grant = viewers.get(viewer) if isinstance(viewers, dict) else None
-    if grant == {"scope": "full"}:
-        return "full", None
-    if isinstance(grant, dict) and set(grant) == {"scope", "auth_segment_id"}:
+    if not isinstance(grant, dict):
+        return None
+    if grant.get("scope") == "full" and set(grant) == {"scope", "auth_segment_ids"}:
+        keys = grant["auth_segment_ids"]
+        if (isinstance(keys, list) and len(keys) == 2
+                and all(isinstance(key, str) and bool(key.strip()) for key in keys)
+                and keys[0] != keys[1]):
+            return "full", (keys[0], keys[1])
+    if grant.get("scope") == "segment" and set(grant) == {"scope", "auth_segment_id"}:
         segment = grant["auth_segment_id"]
-        if grant["scope"] == "segment" and isinstance(segment, str) and segment.strip():
-            return "segment", segment
+        if isinstance(segment, str) and segment.strip():
+            return "segment", (segment, segment)
     return None
 
 
@@ -126,12 +160,13 @@ def read_rows(session, query, params=None):
 
 
 def show_descriptive(session, cut, scope):
-    kind, segment = scope
+    kind, auth_keys = scope
+    params = [cut, PERIOD, *auth_keys]
     if kind == "full":
-        rows = read_rows(session, KPI_QUERY, [cut, PERIOD])
+        rows = read_rows(session, KPI_QUERY, params)
         keys = KPIS
     else:
-        rows = read_rows(session, SEGMENT_KPI_QUERY, [cut, PERIOD, segment])
+        rows = read_rows(session, SEGMENT_KPI_QUERY, params)
         keys = ("K03", "K04")
     if not rows or len(rows) != 1:
         st.info("KPIs descriptivos no disponibles para este corte.")
@@ -143,6 +178,24 @@ def show_descriptive(session, cut, scope):
             value = row[key]
             card.metric(key, "Sin dato" if value is None else f"{value:.8f}")
     return {key: row[key] for key in keys}
+
+
+def show_savings_detail(session, cut, scope):
+    if not st.checkbox("Explorar detalle de ahorro de K03 y K04"):
+        return
+    month = st.selectbox("Mes de ahorro", (11, 12))
+    st.caption("Ahorro positivo por producto. K03 y K04 comparan clientes con ahorro en ambos meses.")
+    rows = read_rows(session, SAVINGS_DETAIL_QUERY, [cut, PERIOD, *scope[1], month])
+    if rows is None:
+        return
+    if not rows:
+        st.info("Sin detalle de ahorro disponible para esta selecci?n.")
+        return
+    st.table([
+        {"Producto": row["PRODUCT_CODE"], "Filas de ahorro": row["SAVINGS_ROWS"],
+         "Suma del índice de ahorro": row["SAVINGS_SUM"]}
+        for row in rows
+    ])
 
 
 def show_experimental(session, month):
@@ -206,7 +259,11 @@ def selection_csv(cut, month, scope, kpis, predictions):
         **kpis,
     }
     if scope[0] == "segment":
-        values.update(savings_month_from=11, savings_month_to=12)
+        values.update(
+            auth_segment_id=scope[1][0],
+            savings_month_from=11,
+            savings_month_to=12,
+        )
     if predictions is not None:
         values.update(prediction_cohort=7, prediction_month=month)
         for task in ("M1", "M2"):
@@ -249,6 +306,8 @@ def main():
     st.caption(f"Período {PERIOD} · " + ("Ámbito completo" if scope[0] == "full" else
                                        "Segmento autorizado · meses 11–12"))
     kpis = show_descriptive(session, cut, scope)
+    if kpis:
+        show_savings_detail(session, cut, scope)
 
     month = None
     predictions = None
