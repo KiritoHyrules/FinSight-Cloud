@@ -31,9 +31,27 @@ I3 · M2/F3. **Segmentación descriptiva experimental congelada** sobre
 - Elegibilidad: entidad × cohorte × mes de asignación con ahorro observado en
   `m-2`, `m-1` y `m` consecutivos; cero observado cuenta, ausencia no se imputa,
   y ventanas incompletas o inválidas se excluyen y se cuentan.
-- `period_9` **no se consultó para M2**: solo se leyó cohortes 1–5 (BUILD) y
+- `period_9` **quedó fuera de BUILD y VALIDATION**: solo se leyó cohortes 1–5 (BUILD) y
   cohorte 7 (VALIDATION); la interfaz `m2-savings-ordinal-v1` excluye las
   cohortes 6, 8 y 9.
+
+### Canonicalización de `config_hash`
+
+La proyección `m2-frozen-config-v1` toma estos campos raíz del artefacto:
+`model_task`, `model_version`, `dataset_version`, `input_cut`, `result_kind`,
+`use_status`, `horizon`, `anchor_month`, `window`, `eligibility`, `reference`,
+`candidate`, `scale`, `cuts`, `metric` y `selection_criterion`. Conserva el
+orden de los arreglos y los tipos JSON, incluidas las cadenas decimales de
+`scale` y `cuts`. Usa claves ordenadas en todos los objetos, separadores
+`,` y `:` sin espacios, Unicode sin escape ASCII y ningún salto de línea final.
+La huella es el SHA-256 de esos bytes UTF-8 en hexadecimal minúsculo.
+Los resultados y los metadatos de ejecución quedan fuera de la proyección.
+
+`python models/m2/frozen_config.py` reproduce el hash declarado y verifica la
+integridad contra el [manifiesto](frozen_config_manifest_v1.json).
+`--canonical-json` emite los bytes de la proyección y `--reserved-sql` genera
+la consulta con los decimales congelados. V1 identifica el corte de ajuste y
+V2 identifica la entrada de la evaluación reservada.
 
 ## Resultado observado
 
@@ -54,6 +72,5 @@ privada; este directorio guarda solo el artefacto, el SQL y el resumen agregado.
 
 ## Cohorte reservada
 
-`period_9` no se abrió. Habilitarla exige la interfaz versionada
-`m2-savings-ordinal-v2` y autorización explícita, después de cerrar la
-evaluación `TEST` de M1; nunca ampliando `m2-savings-ordinal-v1` en sitio.
+La evaluación única de V2 quedó registrada en el informe de M2 y las
+contribuciones B3/B5 de I3. El criterio congelado obtuvo `PASS`.
