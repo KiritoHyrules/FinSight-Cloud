@@ -23,6 +23,11 @@ class Prediction:
     use_status: str
 
 
+def matches_publication(row: Mapping[str, object], expected: Mapping[str, object]) -> bool:
+    """Check the published status and all dimensions of the requested slice."""
+    return row["status"] == "PUBLISHED" and all(row[key] == value for key, value in expected.items())
+
+
 def select_predictions(
     authorized_rows: Iterable[Mapping[str, object]], publication: Publication
 ) -> list[Prediction]:
@@ -36,7 +41,7 @@ def select_predictions(
     predictions = {}
     reference = None
     for row in authorized_rows:
-        if row["status"] != "PUBLISHED" or any(row[key] != value for key, value in expected.items()):
+        if not matches_publication(row, expected):
             continue
 
         kind = row["result_kind"]
