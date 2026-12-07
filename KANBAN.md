@@ -107,7 +107,7 @@ Estados iniciales propuestos; actualizar después de bootstrap. `R=Ready`, `B=Ba
 | P1 | I2 | P | G1 | Pipeline y publicación base integrada en `main` (`ab42519`) y coexistencia por tarea en `EXPERIMENTAL_ORDINAL` (`02ad51a`). F4/F5/F9 no se declaran: falta el manifiesto gobernado con las publicaciones reales |
 | X0 | I2 | P | P1 mínimo + U1 + G1 | Ejecutado por I2 e I3; pendiente reconciliar los `publication_id` distintos que registraron para la misma `run_id`, con evidencia de cada publicación |
 | M1 | I1 | D | D1 + G1 | Cerrado e integrado en `main` (`86a4d74`): ajuste, congelación y una evaluación reservada; decisión `EXPERIMENTAL_BASELINE_PREFERRED` sostenida. Interfaz de scoring desplegada y autorizada. F3-M1 no se presenta como modelo operativo |
-| M2 | I3 | R | D1 + G1 | V1 integrada; V2 reservada integrada (`1b43e0a`) y freeze sobre BUILD/VALIDATION integrado (`88cbee7`, F3-M2 PARTIAL). Falta la evaluación final reservada, que es de I3 |
+| M2 | I3 | P | D1 + G1 | V1 y V2 integradas; freeze BUILD/VALIDATION y evaluacion reservada unica integrados (`cc6b966`), con `config_hash` recomputable y F3-M2 PASS sobre el criterio congelado. Segmentacion descriptiva `EXPERIMENTAL`. Pendiente: tablero/F5/F6 y el manifiesto de publicacion real |
 | P2 | I2 | B | P1 + X0 + M1/M2 para cierre | Inferencia real, F4/F5/F9 |
 | U2 | I3 | R | U1 + G1; P2/O1 para cierre | Tablero integrado F1/F6/F8, F5 visible; F1 con K03/K04 conciliados |
 | A1 | I1 | R | D1; G1 | Definición mínima escrita en `docs/monitoreo/A1_definicion.md`; falta incorporación al flujo (I2) y demo de alerta (I3) |
