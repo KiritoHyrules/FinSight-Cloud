@@ -6,6 +6,10 @@ reproducible hoy) y una **evaluación temporal plenamente acreditada** (no demos
 las fuentes disponibles). Todo resultado de M1 bajo el régimen A se reporta como
 diagnóstico, nunca como evidencia de madurez ni de generalización temporal.
 
+La evidencia de PC4 es un antecedente privado, no un resultado del examen: la vista heredada
+aporta un ejemplo de reconstrucción para un solo instante, no tres ventanas evaluables. F2 se
+ejecutó parcialmente y su alcance está en §2.10; no se aprueba por conteo de filas.
+
 ## 2.1 Fuente, licencia y definición de ahorro
 
 | Elemento | Valor |
