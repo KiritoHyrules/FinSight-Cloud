@@ -1,8 +1,6 @@
-# Extensión ordinal de G1 — propuesta para I2 e I3
+# Extensión ordinal de G1 — ratificada por I2 e I3
 
-**No ratificada.** `COMMON.md` v0.1 queda intacto. La extensión propone una
-representación separada y versionada para resultados experimentales; ningún
-consumidor existente tiene que cambiar para seguir leyendo v0.1.
+**Ratificada sobre `65facfc` por I3 y por I2.** `COMMON.md` v0.1 conserva intacta su semántica operativa y sus consumidores; la extensión se incorpora como versión compatible en la sección correspondiente. Ninguna huella ya emitida se recalcula.
 
 | Concepto | Ruta con fecha acreditada | Ruta ordinal experimental |
 |---|---|---|
@@ -30,6 +28,26 @@ consumidor existente tiene que cambiar para seguir leyendo v0.1.
 - Rechazar un corte ordinal cuyo manifiesto no corresponda al dataset, al eje o
   a la predicción declarada. Un índice coincidente no acredita compatibilidad
   ni disponibilidad. M1 no admite mes 12 como predictor para `P1M`.
+
+### `axis_version` e `input_cut`, consolidados
+
+- **`axis_version`** identifica la definición del eje ordinal, no una fecha. Es
+  un valor versionado y determinista que entra en la clave lógica y en la huella
+  canónica: dos conjuntos de instantes construidos con reglas distintas no son
+  comparables aunque compartan cohortes y meses. Cambiar la definición del eje
+  —qué meses cuentan, cómo se ordenan, cuál es el ancla— exige un
+  `axis_version` nuevo; no se reescribe el anterior. Un `axis_version` no
+  implica disponibilidad histórica ni madurez: eso sigue dependiendo de la
+  evidencia del corte.
+- **`input_cut`** en la ruta ordinal nombra un **manifiesto versionado y su
+  alcance de eje, cohorte y mes**. No es una fecha ni se convierte en una.
+  `cut_ordinal` se deriva de los campos anteriores y no los sustituye. Un mismo
+  `input_cut` con distinto `axis_version` es un corte distinto; rechazar la
+  combinación en lugar de reconciliarla por conveniencia.
+- Los resultados ordinales de M1 y de M2 se dirigen al registro experimental y a
+  su vista separada. Nunca a la vista de consumo de v0.1: una asignación
+  descriptiva no es una predicción operativa vigente.
+
 
 ## M2: asignación descriptiva experimental
 
@@ -76,16 +94,31 @@ Si cualquiera de las cuatro falla, la extensión no se ratifica. Esto complement
 
 **Reparto de responsabilidades.** I1 fija el contrato, la identidad ordinal y la regla de huella. I2 implementa el registro, el puntero y la vista en su esquema, y ejecuta la prueba de no interferencia. I3 consume exclusivamente la vista experimental, por separado de v0.1, y verifica que el tablero no muestre ordinales como fechas. Ninguno reimplementa la pieza del otro.
 
-## Acuerdo mínimo solicitado
+## Nombres físicos ratificados
 
-**I2:** validar la identidad y el reenvío ordinal en un registro experimental
-separado, sin tocar la publicación ni los punteros existentes; confirmar que
-`publication_id` y `payload_hash` quedan en la fila experimental y en el
-puntero, proponer los nombres físicos de su esquema y ejecutar la prueba de no
-interferencia de la sección anterior. **I3:** mantener el tablero actual sobre
-la vista v0.1; confirmar que la vista experimental se consume por separado y no
-muestra ordinales como fechas. X0 sigue usando el control sintético de v0.1 y no
-depende de esta extensión. I1 aporta el contrato y la regla de identidad, y no
-duplica la implementación de I2. Solo después de ambas conformidades se
-incorporará la extensión compatible a `COMMON.md`, con la semántica operativa de
-v0.1 intacta.
+Verificados contra la implementación de I2 en `2878d05`, no solo contra la propuesta:
+
+| Elemento | Nombre implementado |
+|---|---|
+| `instant_kind` de la ruta ordinal | `ORDINAL_EXPERIMENTAL` (el default `DATE_VERIFIED` sigue siendo la ruta con fecha) |
+| `pointer_scope` del puntero experimental | `EXPERIMENTAL_ORDINAL` |
+| Vista de consumo experimental | `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` |
+| Historial de publicaciones | `V_O2_PUBLICATION_HISTORY` |
+| `prediction_at` en la ruta ordinal | `NULL`; la columna admite nulos y la identidad va en `axis_version`, `prediction_cohort` y `prediction_month` |
+
+`CONSUMER` y `CONTROL` conservan su semántica. Un resultado con `instant_kind = 'ORDINAL_EXPERIMENTAL'` no puede satisfacer el filtro de la vista operativa, que exige `CONSUMER` y `use_status = 'OPERATIVE'`.
+
+## Ratificación
+
+| Integrante | Versión | Cómo se registró |
+|---|---|---|
+| I3 | `65facfc` | Conformidad comunicada por canal interno; registrada por Dirección técnica en este hilo |
+| I2 | `65facfc` | Conformidad expresa por canal interno, relayada por Dirección técnica el 2026-12-07 |
+
+Ninguna de las dos es un comentario de aprobación en GitHub: son conformidades por canal interno y así se registran. Sobre esa base se incorpora la extensión a `COMMON.md` como versión compatible, sin tocar la semántica operativa de v0.1 ni recalcular las huellas ya emitidas.
+
+## Estado del acuerdo
+
+**Cumplido.** I2 validó la identidad y el reenvío ordinal en un registro experimental separado, confirmó `publication_id` y `payload_hash` en la fila y el puntero, implementó los nombres físicos de su esquema y la prueba de no interferencia. I3 mantiene el tablero sobre la vista v0.1 y consume la experimental por separado, sin mostrar ordinales como fechas. X0 sigue usando el control sintético de v0.1 y no depende de esta extensión. I1 aportó el contrato y la regla de identidad sin duplicar la implementación de I2.
+
+Con ambas conformidades registradas, la extensión se incorpora a `COMMON.md` como versión compatible, con la semántica operativa de v0.1 intacta y sin recalcular huellas ya emitidas.
