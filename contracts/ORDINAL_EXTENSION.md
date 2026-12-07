@@ -55,13 +55,37 @@ consumidor existente tiene que cambiar para seguir leyendo v0.1.
   escala, dirección y límites (p. ej., distancia al centroide, no
   probabilidad). `use_status = EXPERIMENTAL`; no publicar en el puntero v0.1.
 
+## Trazabilidad experimental: registro, puntero y vista
+
+I2 pidió tres piezas y tienen que quedar en el contrato, no en la implementación de cada uno. Los nombres físicos los propone el dueño del esquema (`DEV_I2`); acá se fija qué tienen que garantizar.
+
+- **Registro.** Cada fila experimental conserva `publication_id`, `payload_hash` y `operation_id` de la publicación que la produjo, además de la identidad ordinal (`axis_version`, `prediction_cohort`, `prediction_month`, `horizon = ASSIGN`). `publication_id` y `payload_hash` no se recalculan al leer: son las huellas bajo las que se publicó. `prediction_at` queda `NULL` en esta ruta, y eso obliga a que la columna admita nulos o a que la identidad ordinal viva en su propio objeto; en ningún caso se rellena con una fecha inventada.
+- **Puntero.** El alcance experimental usa una fila propia con un valor de alcance distinto de `CONSUMER` y de `CONTROL` (propuesta: `EXPERIMENTAL_ORDINAL`), con el mismo contrato de identidad del puntero: `publication_id` + `operation_id`, `lock_version` y fail-closed si está vacío o ambiguo. El puntero de consumo de v0.1 no se toca.
+- **Vista.** Una vista de solo lectura separada (propuesta: `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL`) resuelve por `publication_id` + `operation_id` del puntero experimental, exige `use_status = 'EXPERIMENTAL'` y `instant_kind = 'ORDINAL_EXPERIMENTAL'`, y devuelve cero filas si el puntero está vacío o ambiguo. No expone `prediction_at` como fecha: lo entrega nulo y la identidad va en cohorte y mes.
+
+## No interferencia con el consumo de v0.1
+
+El aislamiento no se afirma, se prueba. La condición de aceptación es una prueba en Snowflake que, con una publicación ordinal experimental vigente:
+
+1. El puntero `CONSUMER` conserva su `publication_id`, `operation_id` y `lock_version` de antes de la publicación experimental.
+2. `V_O2_PUBLISHED_OPERATIVE` devuelve exactamente las mismas filas que antes, ni una más ni una menos.
+3. La vista experimental devuelve solo la publicación ordinal y no filtra nada hacia el consumo.
+4. Publicar y restaurar el puntero `CONSUMER` no altera la fila experimental ni su puntero.
+
+Si cualquiera de las cuatro falla, la extensión no se ratifica. Esto complementa lo que ya exige el contrato: `CONSUMER` filtra `pointer_scope = 'CONSUMER'` y `use_status = 'OPERATIVE'`, y ninguna publicación experimental puede satisfacer ambos.
+
+**Reparto de responsabilidades.** I1 fija el contrato, la identidad ordinal y la regla de huella. I2 implementa el registro, el puntero y la vista en su esquema, y ejecuta la prueba de no interferencia. I3 consume exclusivamente la vista experimental, por separado de v0.1, y verifica que el tablero no muestre ordinales como fechas. Ninguno reimplementa la pieza del otro.
+
 ## Acuerdo mínimo solicitado
 
 **I2:** validar la identidad y el reenvío ordinal en un registro experimental
-separado, sin tocar la publicación ni los punteros existentes. **I3:** mantener
-el tablero actual sobre la vista v0.1; confirmar que una eventual vista
-experimental se consuma por separado y no muestre ordinales como fechas. X0
-sigue usando el control sintético de v0.1 y no depende de esta extensión.
-La conformidad conceptual de I3 comunicada por Dirección no sustituye la
-revisión de esta versión por I2 e I3. Solo después de ambas conformidades se
-incorporará la extensión compatible a `COMMON.md`.
+separado, sin tocar la publicación ni los punteros existentes; confirmar que
+`publication_id` y `payload_hash` quedan en la fila experimental y en el
+puntero, proponer los nombres físicos de su esquema y ejecutar la prueba de no
+interferencia de la sección anterior. **I3:** mantener el tablero actual sobre
+la vista v0.1; confirmar que la vista experimental se consume por separado y no
+muestra ordinales como fechas. X0 sigue usando el control sintético de v0.1 y no
+depende de esta extensión. I1 aporta el contrato y la regla de identidad, y no
+duplica la implementación de I2. Solo después de ambas conformidades se
+incorporará la extensión compatible a `COMMON.md`, con la semántica operativa de
+v0.1 intacta.
