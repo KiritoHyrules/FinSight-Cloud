@@ -1,0 +1,128 @@
+{
+  "model_task": "M2",
+  "model_version": "m2-savings-segmentation-v1",
+  "dataset_version": "m1-liab-v1",
+  "input_cut": "m2-savings-ordinal-v1",
+  "result_kind": "SEGMENT",
+  "use_status": "EXPERIMENTAL",
+  "horizon": "ASSIGN",
+  "anchor_month": 11,
+  "window": {
+    "offsets": [
+      "m-2",
+      "m-1",
+      "m"
+    ],
+    "consecutive": true,
+    "impute_missing": false,
+    "zero_is_observed": true
+  },
+  "eligibility": "Entity x cohort x assignment month with savings observed in all three consecutive months (m-2, m-1, m) of the same entity and cohort. Zero is an observed value and is kept. A missing row or a null is excluded and counted; duplicates and invalid values are excluded. No imputation. BUILD uses cohorts 1-5; VALIDATION uses cohort 7 (months 9-11); assignment anchor is m=11 so both phases compare the same month.",
+  "reference": {
+    "name": "SIGN_REFERENCE",
+    "rule": "Sign of savings_index at m: POSITIVE_SAVINGS / ZERO_SAVINGS / NEGATIVE_SAVINGS"
+  },
+  "candidate": {
+    "name": "COMPOSITE",
+    "index": "(level - level_mean)*level_weight + (change - change_mean)*change_weight - (range - range_mean)*range_weight",
+    "segments": [
+      "INDEX_LOW",
+      "INDEX_MID",
+      "INDEX_HIGH"
+    ],
+    "cuts": "Training terciles: first value whose cumulative count reaches 1/3 and 2/3 of the training population."
+  },
+  "scale": {
+    "level_mean": "3.201352133",
+    "change_mean": "0.01573919292",
+    "range_mean": "0.4693991381",
+    "level_weight": "0.892597158",
+    "change_weight": "1.86407524",
+    "range_weight": "1.654288295"
+  },
+  "cuts": {
+    "lower": "-0.1845396022",
+    "upper": "0.9375271839"
+  },
+  "metric": {
+    "name": "separation_eta_squared",
+    "definition": "Between-group sum of squares over the three standardized dimensions (level, change, range), divided by the total sum of squares, computed on the validation rows in the frozen training scale. Report per-segment population share and coverage = eligible rows / expected cohort entities.",
+    "primary_comparison": "candidate separation versus sign-reference separation on the same eligible validation rows",
+    "selection_criterion": "Candidate separation strictly greater than the sign reference AND all three candidate segments at least 5% of eligible rows."
+  },
+  "selection_criterion": "Candidate separation strictly greater than the sign reference AND all three candidate segments at least 5% of eligible rows.",
+  "frozen_with_phases": [
+    "BUILD",
+    "VALIDATION"
+  ],
+  "training": {
+    "phase": "BUILD",
+    "cohorts": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "months_visible": [
+      1,
+      11
+    ],
+    "train_n": 417208,
+    "coverage": {
+      "eligible_entities": 417208,
+      "expected_cohort_entities": 434687,
+      "ratio": 0.9598
+    }
+  },
+  "validation": {
+    "phase": "VALIDATION",
+    "cohort": 7,
+    "months": [
+      9,
+      10,
+      11
+    ],
+    "eligible_n": 84220,
+    "expected_cohort_entities": 88113,
+    "coverage_ratio": 0.9558,
+    "composite": {
+      "separation": 0.286669,
+      "segments": {
+        "INDEX_LOW": 0.349181,
+        "INDEX_MID": 0.319592,
+        "INDEX_HIGH": 0.331228
+      }
+    },
+    "reference_sign": {
+      "separation": 0.088372,
+      "segments": {
+        "POSITIVE_SAVINGS": 0.970494,
+        "ZERO_SAVINGS": 0.029506,
+        "NEGATIVE_SAVINGS": 0.0
+      }
+    }
+  },
+  "decision": "Candidate selected under the pre-registered criterion (0.286669 > 0.088372 and all three segments >= 5%); reference kept as comparison baseline. Status remains EXPERIMENTAL.",
+  "period_9_guard": {
+    "consulted_for_m2": false,
+    "note": "No query issued by M2 read the reserved cohort. Only cohorts 1-5 (BUILD) and cohort 7 (VALIDATION) were queried; the interface m2-savings-ordinal-v1 excludes cohorts 6, 8 and 9, and no row of period_9 was read, counted or profiled."
+  },
+  "reserved_cohort": {
+    "status": "not opened",
+    "cohort": "period_9",
+    "interface": "m2-savings-ordinal-v2",
+    "requires": "Explicit versioned interface and authorization after the M1 TEST evaluation is closed; never widen m2-savings-ordinal-v1 in place."
+  },
+  "execution": {
+    "role": "R_AUDITOR",
+    "warehouse": "WH_PC4",
+    "compute": "X-Small, auto_suspend = 60s, sessions closed after each run",
+    "query_ids": "pending registration in the private evidence store"
+  },
+  "code_sha256": {
+    "frozen_fit_v1.sql": "ADBFAD3C90889E908F8502B711247F8DDEC1D6B5126FB9CC7FEB7F213EA84476",
+    "frozen_validate_v1.sql": "05EF700B162A09A44F27E8312888E5ECFCD28F7B843C000D9078AA7FBBD4BBB6"
+  },
+  "config_hash": "bbd2d79298cd1b7a3a6e39523ac80d95c11f87be241c762e8b5938dab3fc198a"
+}
