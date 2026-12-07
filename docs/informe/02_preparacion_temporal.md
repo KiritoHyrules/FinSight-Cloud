@@ -382,15 +382,13 @@ que a una entidad con ahorro 0 le predice 0.33 cuando casi siempre sigue en ~0.
 
 Consecuencia, aplicada y no negociada después de ver el número:
 
-- **La prueba reservada no se abrió.** `M1_HOLDOUT_EVALS` quedó vacía.
-- **No se congeló** el artefacto: `M1_FREEZE` quedó vacía.
+- **Primera corrida, antes del freeze.** En ese momento `M1_HOLDOUT_EVALS` y `M1_FREEZE` estaban vacías. El cierre posterior congeló el artefacto y abrió la prueba reservada una sola vez; el resultado está en `docs/informe/03_comparacion_m1.md`.
 - No se reajustó contra TEST ni se cambiaron características después de ver VALIDATION.
 
 Trazabilidad: 7 ejecuciones registradas en `M1_RUNS` con **un solo `config_hash`** y
 coeficientes idénticos. Las seis primeras fueron repeticiones de recuperación por defectos
 del cliente CLI (detallados en el PR), no variantes del experimento; una sola
-(`480791d8-ebfa-4096-b439-1822fc9a85d6`, `CALL_QUERY_ID`
-`01c8e79a-0001-e760-0001-825e00354fc6`) tiene además la evidencia del CALL en
+(run `480791d8…`, `CALL_QUERY_ID` `01c8e79a…`) tiene además la evidencia del CALL en
 `M1_CALL_EVIDENCE`. Se conservan todas: la tabla de evidencia es de sólo inserción.
 
 **Lo que este resultado NO dice.** No dice que no se pueda predecir el ahorro: dice que

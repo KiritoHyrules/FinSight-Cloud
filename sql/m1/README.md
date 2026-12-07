@@ -2,8 +2,7 @@
 
 DDL y procedimientos de M1. **Ejecutado el 2026‑12‑07** en `EXAMEN_G9.DEV_I1` bajo la
 autorización `GH-ISSUE-4 / AUTH-I2-DEV_I1-20261206`: carga verificada, puerta de calidad en
-verde y ajuste `ORDINAL_B`. El resultado fue `EXPERIMENTAL_BASELINE_PREFERRED`, así que
-`M1_FREEZE` y `M1_HOLDOUT_EVALS` siguen vacías: la prueba reservada nunca se abrió.
+verde y ajuste `ORDINAL_B`. El resultado fue `EXPERIMENTAL_BASELINE_PREFERRED`. El cierre posterior congeló el artefacto y abrió la prueba reservada una sola vez; `M1_FREEZE` tiene una fila y `M1_HOLDOUT_EVALS` una sola reserva.
 
 ## Orden estricto
 

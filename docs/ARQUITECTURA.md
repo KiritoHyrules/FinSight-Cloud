@@ -6,10 +6,10 @@ Este documento describe la arquitectura **implementada y verificada**, y separa 
 
 | Elemento | Valor verificado |
 |---|---|
-| Identidad I1 | `ADOLFO_CANALES`, rol `R_BI_ANALYST` |
+| Identidad I1 | identidad individual asignada a I1; el detalle vive en evidencia privada |
 | Esquema I1 | `EXAMEN_G9.DEV_I1` (propiedad del esquema: `ACCOUNTADMIN`; I1 tiene `USAGE` y `CREATE VIEW/TABLE`) |
 | Esquema I2 | `EXAMEN_G9.DEV_I2` |
-| Esquema I3 | `EXAMEN_G9.DEV_I3`; rol consumidor `R_AUDITOR` |
+| Esquema I3 | `EXAMEN_G9.DEV_I3`; el rol consumidor autorizado se nombra en evidencia privada |
 | Cómputo | `WH_PC4`, X-Small, `auto_suspend = 60s`, `S/ 0` facturado |
 | Herencia | `PC3_G9`, `PC3_E`, `PC4_G9_R20261206T160021`: solo lectura, sin escritura ni limpieza |
 

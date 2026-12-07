@@ -59,6 +59,8 @@ Es decir: la salida ordinal **no es directamente compatible con v0.1**. No se pu
 | `use_status` | `EXPERIMENTAL` |
 | `input_hash` | huella de la entrada efectiva de la corrida |
 
+**Mapeo de columnas de entrada.** `V_M1_SCORING_INPUT.COHORT_ID` → `prediction_cohort`; `V_M1_SCORING_INPUT.RELATIVE_MONTH` → `prediction_month`; `ENTITY_KEY` → `entity_key` sin cambios. `input_cut` en la ruta ordinal no es una fecha: identifica el manifiesto versionado y su alcance de eje, cohorte y mes, y se acompaña de `axis_version`, que versiona la definición del eje y entra en la huella. Un mismo `input_cut` con distinto `axis_version` es un corte distinto: se rechaza, no se reconcilia.
+
 **Clave lógica**: `(model_task, model_version, entity_key, prediction_at, horizon)`. En la ruta ordinal, `(model_task, model_version, entity_key, axis_version, prediction_cohort, prediction_month, horizon)`. Una fila por clave; duplicados bloquean la publicación.
 
 **Huella**: `operation_id` se deriva de tarea, versión de modelo, versión de dataset, corte, instante/horizonte, huella de entrada y parámetros canónicos de scoring; se excluyen `run_id`, hora de ejecución e intento. `payload_hash` cubre la fila publicada. Misma huella no cambia resultados; huella distinta es una operación nueva.

@@ -146,12 +146,12 @@ class OrchestrationTests(unittest.TestCase):
             code, out = run_main(self.base(
                 "--stage", "freeze", "--freeze-by", "REVIEWER",
                 "--freeze-config", "a" * 64,
-                "--freeze-run-id", "480791d8-ebfa-4096-b439-1822fc9a85d6",
+                "--freeze-run-id", "11111111-2222-3333-4444-555555555555",
                 "--freeze-artifact-version", "m1-ols-v1",
             ))
         self.assertEqual(code, 0, out)
         statement = snow.call_args_list[1].args[1]
-        for value in ("a" * 64, "480791d8-ebfa-4096-b439-1822fc9a85d6", "m1-ols-v1", self.digest):
+        for value in ("a" * 64, "11111111-2222-3333-4444-555555555555", "m1-ols-v1", self.digest):
             self.assertIn(value, statement)
         self.assertEqual(json.loads(out)["log"][-1]["action"], "frozen")
 

@@ -23,7 +23,7 @@ Regla aplicada: el repositorio público no lleva credenciales, account locators,
 | Congelación del artefacto | `config_hash 3d53685a…`, provenance `VERIFIED_AT_FREEZE_ONLY` | `M1_FREEZE`; registro de ejecución cloud |
 | Evaluación reservada M1 | n=88 047, cobertura 0.992582, modelo 0.335440 vs persistencia 0.311903 | B3; informe §3 |
 | Interfaz M2 desplegada | 4 columnas, `SECURE`, seis cohortes, unicidad y alcance en cero | `sql/m2/20_verify_savings_interface.sql`; PR #8 |
-| Pruebas del repositorio | 72 OK; 4 cuerpos de procedimiento compilan | `tests/`, `tests/check_sql_procedures.py` |
+| Pruebas del repositorio | 82 OK; 4 cuerpos de procedimiento compilan | `tests/`, `tests/check_sql_procedures.py` |
 
 ## 3. Matrices: estado y responsable
 
@@ -64,9 +64,9 @@ Nadie edita el consolidado de otro. Cada aporte va en `docs/matrices/contribucio
 6. Comprobación efectiva de acceso de `R_AUDITOR` desde la identidad de I3.
 7. Portada con datos de los integrantes — los tres.
 
-## 5.1 Resultados de M2 reportados, no verificados
+## 5.1 M2 y V2
 
-I2 comunicó que I3 completó X0 y la calibración/validación real de M2 sobre `m2-savings-ordinal-v1`: cohorte 7, COMPOSITE 0.286669, referencia 0.088372, distribución 34.9 % / 32.0 % / 33.1 %, cobertura 95.6 %, `period_9` no consultado. **No los verifico ni los transcribo a B3**: van como fila de contribución de I3, con su evidencia y su criterio congelado. Lo único que registro acá es que fueron reportados y que la evaluación final reservada todavía no se ejecutó.
+El estado de la interfaz reservada V2 y los resultados de M2 se documentan en su PR independiente. Acá no se declaran: este índice cubre las evidencias de M1 y de D1.
 
 ## 6. Cómo se verifica
 

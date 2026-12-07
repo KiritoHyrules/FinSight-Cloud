@@ -54,7 +54,7 @@ Esos dos comportamientos explican el `ZERO_SAVINGS`: el segmento tiene 2 686 cas
 | Congelación | `480791d8…` | `01c8e7fd…` |
 | Prueba reservada (única) | `39b49fbf…` | `01c8e7fe…` |
 
-`M1_HOLDOUT_EVALS` tiene una sola reserva y `M1_HOLDOUT_REPORTS` un solo informe. Entorno: `EXAMEN_G9.DEV_I1`, `WH_PC4` X-Small con `auto_suspend = 60 s`, identidad `ADOLFO_CANALES` / `R_BI_ANALYST`, sin escritura sobre PC3 ni PC4.
+`M1_HOLDOUT_EVALS` tiene una sola reserva y `M1_HOLDOUT_REPORTS` un solo informe. Entorno: `EXAMEN_G9.DEV_I1`, `WH_PC4` X-Small con `auto_suspend = 60 s`, identidad individual asignada a I1 (detalle en evidencia privada), sin escritura sobre PC3 ni PC4.
 
 Los `run_id` y `QID` se publican truncados a su prefijo de ocho caracteres. Los identificadores completos quedan en la evidencia privada autorizada, que es donde se puede verificar cada ejecución sin exponerlas en el repositorio.
 
