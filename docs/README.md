@@ -1,0 +1,6 @@
+# Entregables del examen
+
+Completar conforme al PDF pp.8–10. Informe de cinco secciones, portada, matrices B1–B7, checklist A, dos registros del Anexo B y rúbrica de 20 indicadores. Cada integrante escribe su parte durante la implementación; I1 consolida y los tres revisan. No subir informe final con nombres/códigos UNI o datos sensibles al repo público; publicar versión autorizada en servicio cloud de acceso controlado. Las plantillas no constituyen evidencia.
+
+## Ensamblaje y alojamiento (E1–E3/Z1)
+I1 une 00 portada, 01 continuidad, 02 datos, 03 M1+M2, 04 publicación+tablero, 05 resultados; adjunta B1–B7, checklist A, registros y rúbrica. Cada autor entrega texto y evidencia conforme ejecuta. Exportar PDF con herramienta gratuita disponible; alojar informe completo y evidencias privadas en servicio cloud existente autorizado (p. ej. almacenamiento institucional o del equipo con acceso explícito al docente), seleccionar en G0/E3, sin habilitar gastos. I3 comprueba enlace con identidad autorizada distinta del propietario y vigencia al 14/12; registrar también enlace público sanitizado si corresponde. No asumir acceso del docente sin prueba. Corte interno 07/12 18:00; portada oficial ciclo 2026-B, 14/12/2026 según primera página de consigna.

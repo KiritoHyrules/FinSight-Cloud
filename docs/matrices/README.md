@@ -1,0 +1,5 @@
+# Plantillas del Anexo B y rúbrica
+
+CSV UTF-8, encabezados normativos del PDF p.9. Cada integrante completa `contribuciones/Ix/` con referencias públicas sanitizadas; los dueños consolidan B1/B4/B7 I2, B2/B3 I1, B5/B6 I3. I1 consolida registro de informe y rúbrica, I2 registro cloud. Las filas de rúbrica están pendientes sin puntaje; no son el Kanban. No versionar identidades reales, datos, enlaces restringidos o QID no autorizados: usar copia completa en almacenamiento autorizado y referencias seguras aquí. No editar el mismo consolidado en paralelo. No forzar PASS ni crear evidencias ficticias.
+
+Contribuciones = insumos, no fuentes finales alternativas. Dueños consolidan filas durante su frente, no al último minuto; un solo editor por CSV final. Comparar encabezados, identificar filas por clave semántica (B5 prueba/intento/entorno; B7 etapa/ejecución), eliminar duplicados exactos y resolver discrepancias con evidencia, no elegir el PASS más favorable. Aportar filas al dueño aunque no exista plantilla individual. Antes de Z1 reconciliar contribuciones y finales; solo matrices finales se adjuntan al informe. Conservar evidencia de fallos/reintentos.

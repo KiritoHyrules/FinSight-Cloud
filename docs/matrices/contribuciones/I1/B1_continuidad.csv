@@ -1,0 +1,5 @@
+entregable,version,corte,cambio_examen,criterio,resultado,evidencia_autorizada
+Referencia descriptiva PC3,PC3 (versión exacta pendiente),B_C3,Referencia privada sin promoción,Confirmar versión y reproducir seis KPI,Pendiente de verificación cloud,Índice público en baseline/README.md; evidencia privada
+Cortes históricos PC4,PC4 subsanada,C1/C2 históricos,SQL y oráculo quedan como referencia privada,Reconciliar filtros y corrección antes/después,Pendiente de verificación cloud,Índice público en baseline/README.md; evidencia privada
+Vista histórica y contrato PC4,v2,C1 predictores / C2 etiqueta,Sin promoción de SQL ni YAML,Verificar disponibilidad temporal y separación de etiquetas,Pendiente de verificación cloud,Índice público en baseline/README.md; evidencia privada
+Publicación y tablero PC4,PC4 subsanada,Puntero vigente por confirmar,Sin promoción de procedimientos ni aplicaciones,Confirmar puntero vigente y acceso efectivo por perfil,Pendiente de verificación cloud,Índice público en baseline/README.md; evidencia privada
