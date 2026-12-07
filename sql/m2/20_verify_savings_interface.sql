@@ -81,6 +81,8 @@ WHERE m.DATASET_VERSION = 'm1-liab-v1';
 -- either view. COPY GRANTS carries over every existing grant, so a stale permissive view
 -- could hand its privileges to the new definition. Anything else stops the release and
 -- goes to I2 to revoke; this file never revokes on its own.
+-- This is the pre-consumption state. After I2 grants the consumer role, the expected
+-- result is exactly one extra row: the role I2 names, with SELECT and nothing else.
 SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_INPUT_V1;
 SELECT * FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE GRANTEE_NAME <> 'R_BI_ANALYST';
 SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_METADATA_V1;
