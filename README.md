@@ -1,106 +1,85 @@
-# SI807-U · Grupo 9 — Operación de BI y analítica predictiva en la nube
+# FinSight Cloud — Grupo 9 · SI 807-U
 
-Repositorio de ejecución del examen final. **Estado inicial: bootstrap; no hay resultados del examen verificados.** Cierre interno 07/12/2026 18:00 PET; acceso de evaluación hasta 14/12/2026. Presupuesto S/0.
+Solución de inteligencia de negocios y analítica predictiva en la nube sobre el caso de comportamiento de ahorro (dataset BBVA de Kaggle v1). Integra la continuidad de PC3/PC4 con dos modelos entrenados, evaluados y publicados en Snowflake, un tablero con ámbitos gobernados y monitoreo con alerta demostrada.
 
-## Incorporación
+**Estado: cierre técnico completo en `main`.** 95 pruebas automatizadas aprobadas. El informe académico consolidado es [`docs/informe/INFORME_FINAL_G9.md`](docs/informe/INFORME_FINAL_G9.md).
 
-- Instalar/usar Git y OpenCode con la configuración individual existente. No se requiere una configuración común de modelos. Usar la conexión Snowflake ya autenticada de cada integrante (CLI u otra herramienta autorizada); no guardar credenciales en Git. Para el chequeo auxiliar solo se necesita Python 3.
-- I1 publica este árbol según §2 de `KANBAN.md`. I2/I3 clonan la URL confirmada, abren OpenCode desde el clon y consultan las referencias privadas autorizadas fuera del repositorio. No trabajar sobre una copia del ZIP desconectada de Git después del bootstrap.
-- `git clone <URL_CONFIRMADA>`; `cd <DIRECTORIO_CLON>`; `git status`; `git switch main`; `git pull --ff-only`; `git switch -c feat/<ID>-<descripcion>` (crear rama solo para tarjeta asignada y habilitada). Revisar `AGENTS.md`, tarjeta y `contracts/COMMON.md`. Publicar rama y PR; nunca push directo a main después del arranque.
-- I1 mantiene el estado de tarjetas en `KANBAN.md` (única fuente de verdad). Cada integrante escribe código de su área y entrega evidencia sanitizada por PR. Los tres ratifican G1.
+## Qué se implementó
 
-## Responsables y orden
-
-| Integrante | Frente | Rutas principales |
+| Frente | Resultado | Dónde |
 |---|---|---|
-| I1 | Dirección, datos/PIT, M1 | `sql/datasets/`, `models/m1/`, `contracts/COMMON.md`, `docs/informe/` (sus secciones) |
-| I2 | Acceso, continuidad, pipeline, publicación | `sql/continuidad/`, `pipeline/`, `baseline/README.md` |
-| I3 | M2, dashboard, seguridad y decisiones | `models/m2/`, `app/` |
+| Dataset y calidad | `m1-liab-v1`: 8 876 560 filas, 790 580 entidades, 0 nulos, 286 679 ceros, manifiesto con SHA-256 y gate de calidad en 0 fallas | `sql/m1/` |
+| M1 · predicción | OLS sobre `SAVINGS_LAG0`, congelado y evaluado una sola vez: **no supera a la persistencia** (TEST 0.335440 vs 0.311903) | `models/m1/`, `docs/informe/03_comparacion_m1.md` |
+| M2 · segmentación | Segmentación descriptiva experimental: separación 0.285327 vs 0.086912 en la prueba reservada, tres segmentos sobre el 5 % | `models/m2/`, `docs/informe/03_comparacion_m2.md` |
+| Publicación | Publicaciones reales M1 (86 516) y M2 V1 (84 220), 170 736 filas en el canal experimental; idempotencia, bloqueo y restauración | `sql/publicacion/` |
+| Tablero | Streamlit owner-rights con ámbitos U+V y U, KPI gobernados, exploración agregado→detalle, exportación CSV y alerta | `app/` |
+| Continuidad | Oráculo independiente de KPI y conciliación F1 a 2.93e-9 | `sql/continuidad/`, `tests/F1/` |
+| Monitoreo | A1 con frescura, cobertura y deriva; A2/F7 con alerta demostrada | `docs/monitoreo/`, `docs/evidencias/A1_A2_monitoreo_I2.md` |
 
-Todos: pruebas de sus tarjetas, evidencia e informe. Ver dependencias en `KANBAN.md` §6–7. G0 en paralelo → G1 mínimo → D1/O1/P1/U1 → X0 temprano con datos de control → M1/M2 y P2/U2 → F1–F9 y Z1. No reabrir PC4.
+## Cómo está organizado
 
-## Ejecución cloud (completar en G0/G1/E2)
+```
+contracts/            Contrato común v0.1 y extensión ordinal ratificada
+sql/m1/               Ingesta, dataset, gate, ajuste, congelación, holdout y scoring M1
+sql/m2/               Interfaces de ahorro V1 y V2 con sus verificadores
+sql/publicacion/      Registro, publicación, punteros y pruebas O2
+sql/continuidad/      Oráculo de KPI y regresión PIT
+models/m2/            Artefacto congelado, scripts y canonicalización del config_hash
+app/                  Tablero y consumidor de publicación
+tests/                Suite completa (95 pruebas) y conciliación F1
+docs/informe/         Informe final y capítulos por sección
+docs/matrices/        B1–B7, rúbrica de 20 indicadores y contribuciones
+docs/evidencias/      Índice, cierre Z1 y evidencias de aceptación
+evidence/             Evidencia sanitizada de consumo
+```
 
-| Dato | Estado inicial |
-|---|---|
-| Plataforma | Snowflake existente; confirmar cuenta, usuarios y saldo por canal privado |
-| Warehouse | Reutilizar WH_PC4 si I2 confirma presupuesto y permisos |
-| Baseline | Solo lectura; verificar objetos de PC3/PC4 conforme a O1 |
-| Esquemas | DEV por integrante, integración y pruebas aisladas; nombres reales DRAFT |
-| Runtime/paquetes | Pendiente smoke remoto; registrar versiones al validar |
-| Parámetros | dataset_id, corte, model_version, run_id y parámetros de contrato G1 pendientes de ratificación |
-| Ejecución | Preparación → inferencia → validación → publicación; comando remoto y versiones a documentar por I2 |
-| Tablero | Publicación cloud y acceso de evaluación pendientes de U1/U2 |
-| Limpieza | Solo objetos de prueba propios autorizados; no borrar recursos de defensa, no ejecutar limpieza heredada |
+## Cómo se usa
 
-No activar facturación ni contratar servicios. No entrenar localmente y subir resultados como evidencia cloud. Las consultas de contexto en `sql/g0_context.sql` son para inspección; ejecutar consultas con cómputo solo tras autorización de I2. No imprimir salidas sensibles. No hay dependencias del proyecto instaladas todavía: se fijan tras comprobar runtime y paquetes disponibles.
+1. **Reproducir la verificación local** (no requiere Snowflake):
 
-Para G0, I2 confirma saldo gratuito, vigencia y autorización de la prueba antes de ejecutar. Confirmar lectura de la baseline cerrada y escritura aislada solo en el espacio de desarrollo asignado; una conexión exitosa no acredita esos permisos. Registrar identidad, contexto y evidencia completa en la ubicación privada autorizada.
-
-Si la conexión OAuth individual requiere volver al navegador, mantener el flujo aprobado y agrupar las consultas ya autorizadas de una misma comprobación en una sola ejecución de la CLI. No compartir tokens, habilitar su almacenamiento para sortear un fallo ni cambiar los perfiles de otros integrantes.
-
-## Reproducción de O2 extremo a extremo (publicación real + monitoreo + auditoría)
-
-Precondiciones: identidad individual asignada a I2 / rol `R_DEV_I2` / warehouse
-`WH_PC4` / base-esquema `EXAMEN_G9.DEV_I2`; `.env` local no versionado. No se escribe en
-`PC3`, `PC4`, `PC4_G9_R20261206T160021`, `V2`, `period_9` ni `DEV_I3`; no se reentrena ni se
-abre la prueba reservada. Costo `S/ 0`; cerrar la conexión al terminar para que `WH_PC4` se
-suspenda por `auto_suspend=60`.
-
-1. **Desplegar los objetos O2** (idempotente; solo `EXAMEN_G9.DEV_I2`), en orden:
-
-   ```text
-   snow sql -c <CONEXION_I2> -f sql/publicacion/01_objetos_base.sql
-   snow sql -c <CONEXION_I2> -f sql/publicacion/02_funciones_idempotencia.sql
-   snow sql -c <CONEXION_I2> -f sql/publicacion/03_procedimiento_registro_candidato.sql
-   snow sql -c <CONEXION_I2> -f sql/publicacion/04_procedimiento_publicacion.sql
-   snow sql -c <CONEXION_I2> -f sql/publicacion/05_vistas_consumo.sql
-   snow sql -c <CONEXION_I2> -f sql/publicacion/06_fixtures_y_punteros.sql
+   ```
+   python -m unittest discover -s tests
+   python tests/check_sql_procedures.py
    ```
 
-2. **Publicar la corrida real `M1` + `M2 V1`** (lee `DEV_I1` en solo lectura; escribe solo
-   `DEV_I2`; no toca `V2` ni `period_9`):
+   Esperado: 95 pruebas OK y cuatro cuerpos de procedimiento que compilan.
 
-   ```text
-   snow sql -c <CONEXION_I2> -f sql/publicacion/10_publicacion_real_experimental_m1_m2.sql
-   ```
+2. **Verificar el artefacto congelado de M2**: `python models/m2/frozen_config.py` debe reproducir `bbd2d792…`.
 
-   Esperado: `M1` 86 516 filas / 86 516 entidades; `M2 V1` 84 220 filas / 84 220 entidades;
-   total 170 736 en `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL`; `publication_id` M1
-   `75cb6f85…` y M2 `0d08fa8b…`; `prediction_at NULL`; `use_status='EXPERIMENTAL'`.
-   `V_O2_PUBLISHED_CONTROL` conserva solo `X0` (`14724a1a…`) y
-   `V_O2_PUBLISHED_OPERATIVE` queda en 0 filas.
+3. **Operar en Snowflake**: cada archivo de `sql/` declara rol, warehouse y orden. El orden de M1 está en `sql/m1/README.md`; el de publicación, en `sql/publicacion/README.md`.
 
-3. **Verificar F4/F5/F9** sobre esa publicación: reenvío exacto → `IDEMPOTENT_NOOP` sin
-   mover publicación/puntero/`lock_version`; salida inexistente o restauración inválida →
-   bloqueo fail-closed; cada `run_id` enlaza candidato, publicado, auditoría y vista. La
-   evidencia y los QID están en `docs/evidencias/O2_aceptacion_I2.md` §7.
+4. **Tablero**: `app/finsight_dashboard.py` corre en Streamlit in Snowflake con derechos del propietario. El visitante debe figurar en `dashboard_access.json`, archivo privado fuera de Git.
 
-4. **Monitoreo A1/A2** (una sola consulta ligera de solo lectura sobre
-   `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` y `O2_OPERATION_AUDIT`). Umbrales: frescura
-   `> 1440 min`, cobertura `< 95 %`, deriva de segmento `> 10 pp`. La consulta, los
-   denominadores independientes y los resultados reales están en
-   `docs/evidencias/A1_A2_monitoreo_I2.md`. No se escribe en `DEV_I3`: la alerta controlada
-   (`1 500 min > 1 440`) es de `I3` en `DEV_I3.A2_MONITOR_ALERTS`.
+## Dónde están los resultados
 
-5. **Verificación `R_AUDITOR`** (consumo aislado, sin acceso a candidatos ni tablas
-   internas):
+- Informe académico consolidado: `docs/informe/INFORME_FINAL_G9.md`.
+- Comparación de modelos: `docs/informe/03_comparacion_m1.md` y `03_comparacion_m2.md`; matriz `docs/matrices/B3_comparacion_modelos.csv`.
+- Aceptación F1–F9: `docs/matrices/B5_aceptacion.csv`.
+- Trazabilidad cloud: `docs/matrices/B7_trazabilidad_cloud.csv` y `docs/evidencias/CIERRE_Z1.md`.
+- Rúbrica de 20 indicadores: `docs/matrices/rubrica_20.csv`.
 
-   ```sql
-   -- conectado con el rol R_AUDITOR
-   SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL;              -- 1 (X0)
-   SELECT COUNT(*) FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL; -- 170 736
-   -- V_O2_PUBLISHED_OPERATIVE no debe ser legible con R_AUDITOR
-   ```
+## Limitaciones
 
-6. **Cierre:** no enviar consultas después de la verificación final; cerrar la sesión y
-   dejar que `WH_PC4` se suspenda. Detalle operativo en `sql/publicacion/README.md`,
-   matrices `B1`/`B4`/`B7` en `docs/matrices/` y manifiesto en
-   `docs/evidencias/MANIFIESTO_GOBERNADO_P2.md`.
+- **F2 parcialmente acreditada**: caso testigo y un único instante PIT; el protocolo genérico no está acreditado.
+- **`payload_hash` sin recomposición ejecutada** y **zona de `published_at` sin consignar**.
+- **M1 no supera a la persistencia**: se conserva como resultado experimental, no para uso operativo.
+- **M2 es experimental y descriptivo**: no predice un resultado futuro.
+- **Sin equivalencia poblacional** entre los KPI descriptivos y los modelos ordinales.
 
-## Entrega y seguridad
+Ninguna de estas limitaciones se presenta como aprobación parcial encubierta: el impacto está explicado en el informe, §5.3.
 
-`docs/matrices/` contiene formatos vacíos del Anexo B, `docs/informe/` los capítulos y `tests/` los criterios de aceptación. `evidence/README.md` explica el registro. Completar con ejecuciones reales, no plantillas simuladas. Los informes íntegros, evidencias y acceso al dashboard se comparten con evaluador autorizado en cloud. No publicar datos bancarios, IDs, credenciales, capturas o registros sensibles. Revisión manual obligatoria antes de cada push. `scripts/check_public_staging.py` es auxiliar. No subir el ZIP de distribución ni los antecedentes privados. El repo público no implica acceso público a Snowflake.
+## Acceso y evidencias
 
-## Arranque acordado v1.1
-Remoto previsto `KiritoHyrules/finsight-cloud` (verificar existencia/propietario antes de push). G0 en paralelo: I2 autoriza presupuesto/acceso; I1 inicia auditoría temporal apenas autorizado; I3 prueba app mínima con dos identidades sin esperar G0 Done. G1 congela interfaz mínima de `contracts/COMMON.md`, no fechas inventadas. PC3/PC4 solo lectura, extensión en espacios del examen. I1 coordina matrices finales según `docs/matrices/README.md`; informe y evidencia íntegra se alojan en servicio cloud autorizado existente, con acceso de evaluación comprobado. No publicar workspace padre.
+- El repositorio es público; las evidencias completas (QID, capturas, CSV originales) viven en la zona privada autorizada y **no** se publican.
+- El acceso del evaluador y la vigencia de servicios se confirman con I2/I3; mientras falte esa comprobación, **no** se declara acceso habilitado.
+- Los campos pendientes de portada y los enlaces finales están inventariados en el informe, §8.
+
+## Orden de ejecución y limpieza
+
+1. Bootstrap de definiciones, registro del manifiesto y carga verificada.
+2. Dataset, gate de calidad y ajuste; `all` se detiene en VALIDATION.
+3. Congelación explícita y una única evaluación reservada.
+4. Publicación real y verificación de idempotencia, bloqueo y restauración.
+5. Tablero y aceptación con dos perfiles.
+
+`WH_PC4` opera en X-Small con `auto_suspend = 60s` y presupuesto `S/ 0`; las sesiones se cierran al terminar. No se ejecutan scripts heredados de PC4 ni se modifican sus objetos.
