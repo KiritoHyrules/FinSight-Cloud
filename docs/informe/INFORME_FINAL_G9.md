@@ -354,7 +354,9 @@ Las capturas originales son evidencia privada de la dirección y **no** se publi
 | Enlaces finales | I1/I2 | Repositorio, informe alojado y demostración, con permisos verificables |
 | Acceso del evaluador | I3 | Identidad habilitada y comprobación efectiva; vigencia al 14/12 |
 | Exportación | I1 | PDF/Word del informe y alojamiento en el servicio autorizado |
-| Evidencias visuales | I3 | Capturas sanitizadas o referencia a la evidencia restringida |
+| Evidencias visuales | I3 | Capturas sanitizadas o referencia a la evidencia restringida; el inventario de figuras ya está preparado en §7 |
+| Exportación DOCX | I1 | Generada fuera del repositorio con los dos diagramas renderizados como figuras reales; se regenera al incorporar portada y capturas |
+| Exportación PDF | — | **Excluida por indicación de dirección**; el informe queda listo para ese paso cuando se autorice |
 
 **Z1 no se declara terminado** mientras estos seis puntos dependan de terceros o de datos administrativos.
 
