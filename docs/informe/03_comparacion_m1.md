@@ -49,12 +49,14 @@ Esos dos comportamientos explican el `ZERO_SAVINGS`: el segmento tiene 2 686 cas
 
 | Etapa | run_id | QID real |
 |---|---|---|
-| Ajuste (previo) | `480791d8-ebfa-4096-b439-1822fc9a85d6` | `01c8e79a-0001-e760-0001-825e00354fc6` |
-| Gate de calidad | — | `01c8e7fc-0001-e75f-0001-825e0035e65a` |
-| Congelación | `480791d8-ebfa-4096-b439-1822fc9a85d6` | `01c8e7fd-0001-e74f-0001-825e0035bf8e` |
-| Prueba reservada (única) | `39b49fbf-e0ea-45ba-873c-eed8977bf754` | `01c8e7fe-0001-e760-0001-825e0035dc3e` |
+| Ajuste (previo) | `480791d8…` | `01c8e79a…` |
+| Gate de calidad | — | `01c8e7fc…` |
+| Congelación | `480791d8…` | `01c8e7fd…` |
+| Prueba reservada (única) | `39b49fbf…` | `01c8e7fe…` |
 
 `M1_HOLDOUT_EVALS` tiene una sola reserva y `M1_HOLDOUT_REPORTS` un solo informe. Entorno: `EXAMEN_G9.DEV_I1`, `WH_PC4` X-Small con `auto_suspend = 60 s`, identidad `ADOLFO_CANALES` / `R_BI_ANALYST`, sin escritura sobre PC3 ni PC4.
+
+Los `run_id` y `QID` se publican truncados a su prefijo de ocho caracteres. Los identificadores completos quedan en la evidencia privada autorizada, que es donde se puede verificar cada ejecución sin exponerlas en el repositorio.
 
 ## Límites que se conservan
 
