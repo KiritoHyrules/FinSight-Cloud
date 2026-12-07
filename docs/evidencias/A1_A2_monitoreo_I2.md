@@ -25,6 +25,20 @@ distribución—, **no** valores de `MAE` ni ninguna otra métrica de error. El 
 deriva se interpreta como 10 puntos porcentuales (`0.10`) de diferencia en la participación
 de un segmento respecto de su referencia congelada.
 
+### Frescura de publicación vs antigüedad real de los datos
+
+No son la misma señal y no se sustituyen:
+
+- **Frescura de publicación (`A1`):** tiempo transcurrido desde `published_at` de la
+  publicación vigente en `EXAMEN_G9.DEV_I2` hasta `evaluated_at`. Es la señal que `A1`
+  evalúa y la que dio **57 min ≤ 1440 min** en la corrida real.
+- **Antigüedad real de los datos de origen: `no disponible`.** Bajo el corte ordinal
+  (`axis_version='ordinal-cohort-month/v1'`, `prediction_cohort=7`,
+  `prediction_month=11`, `prediction_at=NULL`), el contrato ordinal abstrae las fechas
+  calendario reales y no permite calcular la antigüedad calendárica del dato crudo. Por
+  tanto, `A1` acredita frescura de la **publicación**, no frescura del **dato de origen**;
+  un `published_at` nuevo no demuestra que la fuente sea reciente.
+
 ## Punto de conexión en el flujo de publicación
 
 - `I2` expone la frescura (`generated_at`/`published_at`), la cobertura y las métricas por
@@ -48,10 +62,21 @@ por `auto_suspend=60`.
   `EXPERIMENTAL_ORDINAL` (`axis_version='ordinal-cohort-month/v1'`, cohorte 7, mes 11),
   `published_at=2026-12-07 08:24:38.466` (`TIMESTAMP_NTZ`), total 170 736 filas y 2 tareas.
 
+### Normalización temporal explícita
+
+Todos los cálculos de frescura de `A1`/`A2` normalizan tanto `published_at` como
+`evaluated_at` a **`TIMESTAMP_NTZ` en UTC** (sin offset de zona horaria) antes de evaluar
+`DATEDIFF('minute', published_at, evaluated_at)`: `2026-12-07 08:24:38.466000` →
+`2026-12-07 09:21:38.466000` = **57 min**. La normalización evita distorsiones entre la
+zona de sesión de Snowflake (`-08:00`), la hora local (`-05:00`) y UTC, y separa
+estrictamente este reloj operativo de auditoría del eje ordinal (`cohort`, `month`), que no
+representa instantes calendáricos.
+
 | Señal | Umbral | Observado | Estado |
 |---|---|---|---|
-| Frescura M1 | antigüedad > 1440 min | **57 min** al momento de la consulta (`published_at` vs `CURRENT_TIMESTAMP()`) | sin alerta |
-| Frescura M2 | antigüedad > 1440 min | **57 min** | sin alerta |
+| Frescura de publicación M1 | antigüedad > 1440 min | **57 min** al momento de la consulta (`published_at` vs `evaluated_at` en UTC) | sin alerta |
+| Frescura de publicación M2 | antigüedad > 1440 min | **57 min** | sin alerta |
+| Antigüedad real del dato de origen | — | **no disponible** bajo el corte ordinal | no evaluable |
 | Cobertura M1 (publicado / elegible M1) | < 95 % | **86 516 / 86 516 = 100.0000 %** | sin alerta |
 | Cobertura M2 (publicado / elegible expected) | < 95 % | **84 220 / 88 113 = 95.5818 %** | sin alerta; margen estrecho |
 | Publicación M2 sobre publicadas | < 95 % | **84 220 / 84 220 = 100.0000 %** (0 duplicados de entidad) | sin alerta |
@@ -64,6 +89,40 @@ Precisión de denominadores: el **88 113** es la población esperada de la cohor
 se mide contra su propia población elegible (86 516), no contra el denominador de M2; por
 eso M1 queda en 100 %. No se mide error predictivo: siguen sin existir etiquetas maduras
 acreditadas fuera de la ventana reservada.
+
+### Alcance de la comparación de deriva
+
+La comparación de participaciones de segmento de `M2 V1` (`INDEX_LOW = 0.349181` vs
+`0.3492`, `INDEX_MID = 0.319592` vs `0.3196`, `INDEX_HIGH = 0.331228` vs `0.3312`,
+`|delta| <= 0.0028 pp`) evalúa la publicación real sobre **la misma cohorte congelada de
+validación (`cohorte 7`, ventana `meses 9–11`)** frente a su propia referencia congelada.
+Por tanto, acredita **reproducibilidad y ausencia de corrupción o sesgo de asignación en la
+publicación**, pero **no constituye una medición de deriva poblacional inter-cohorte ni de
+degradación temporal futura**: eso requerirá nuevas cohortes maduras y no se declara aquí.
+
+## Guardas de integridad y de acceso indebido efectivo
+
+Además de las tres señales monitoreadas, la corrida real se apoya en guardas verificadas
+que no son métricas de desempeño.
+
+### Guardas de integridad
+
+- **Unicidad de la clave lógica ordinal:** `0` duplicados en `170 736` filas.
+- **Nulos indebidos:** `0` (`entity_key`, `input_hash`, `payload_hash`, `operation_id` e
+  identidad ordinal).
+- **`prediction_at IS NULL` obligatorio** en `EXPERIMENTAL_ORDINAL`.
+- **Conciliación exacta entrada–salida:** `86 516` filas en `M1` y `84 220` en `M2 V1`.
+- **Inmutabilidad trazada:** `input_hash` y `config_hash` congelados por publicación.
+
+### Guardas contra acceso indebido efectivo
+
+- Lectura desde vistas **`SECURE`** en `EXAMEN_G9.DEV_I1`.
+- Exposición gobernada únicamente por el **puntero activo** (`O2_CONTINUITY_POINTER`) en
+  `V_O2_PUBLISHED_CONTROL` y `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL`.
+- Aislamiento efectivo de `V_O2_PUBLISHED_OPERATIVE` (`0` filas y sin `GRANT SELECT` a
+  `R_AUDITOR`).
+- Denegación efectiva (`RBAC`) para `R_AUDITOR` sobre `V_O2_PUBLICATION_HISTORY`,
+  `V_O2_CANDIDATO_CANONICO`, las tablas base de `DEV_I2`, `V2` y `period_9`.
 
 ## A2/F7 · prueba controlada de antigüedad y payload para la demo con I3
 
@@ -105,6 +164,11 @@ El fallo queda registrado; no se reintentó ninguna publicación ni prueba F4/F5
 
 - **A1:** `PASS` sobre la corrida real M1 + M2 V1 (frescura, cobertura y deriva de
   segmentos calculadas con denominadores independientes).
+- **Límites de interpretación:** la frescura acreditada es la de **publicación**; la
+  antigüedad real del dato de origen queda **`no disponible`** bajo el corte ordinal. La
+  deriva de segmentos se mide sobre la cohorte congelada 7, así que acredita
+  reproducibilidad de la publicación, no deriva poblacional inter-cohorte ni degradación
+  temporal futura.
 - **A2:** `PARTIAL`/listo. Contrato de métrica, condición normal y payload quedan
   registrados por `I2`; la alerta controlada (1 500 min) ya está persistida por `I3` en
   `DEV_I3.A2_MONITOR_ALERTS`. `I2` no escribe en `DEV_I3`.
