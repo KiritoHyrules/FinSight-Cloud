@@ -39,11 +39,11 @@ Se acreditó el comportamiento histórico de los cortes para el caso testigo: el
 
 Calibración y validación reales sobre `m2-savings-ordinal-v1`: BUILD 417 208 entidades, VALIDATION 84 220 con cobertura 95.58 %, separación COMPOSITE 0.286669 frente a SIGN_REFERENCE 0.088372, y los tres segmentos por encima del 5 %. Decisión preliminar favorable al candidato, tal como exige el criterio pre-registrado.
 
-**F3-M2 queda PARTIAL.** La prueba reservada de M2 no se ejecutó: es de I3, una sola vez, sobre la interfaz V2 y con el artefacto congelado. El `config_hash` declarado sigue pendiente de su regla de canonicalización, así que hoy vale como identificador y no como prueba recomputable.
+**F3-M2 queda PARTIAL sobre el criterio congelado.** La prueba reservada se ejecutó una sola vez sobre la interfaz V2: 86 420 de 89 361 entidades elegibles (96.708855 %), separación 0.285327 frente a 0.086912 y tres segmentos sobre el 5 %. El `config_hash` es recomputable con `models/m2/frozen_config.py` y el artefacto verifica por SHA-256. M2 sigue `EXPERIMENTAL`: es segmentación descriptiva y no acredita estabilidad temporal futura ni seguimiento individual.
 
 ## Pendientes efectivos
 
-1. Canonicalización del `config_hash` de M2 — I3.
+1. ~~Canonicalización del `config_hash` de M2~~ — cumplida: `frozen_config.py` reproduce `bbd2d792…`.
 2. Evaluación reservada de M2 — I3.
 3. Manifiesto del pipeline real con ambas publicaciones — I2.
 4. Reconciliación de los `publication_id` de X0 — I2 e I3.
