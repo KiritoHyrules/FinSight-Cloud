@@ -51,7 +51,20 @@ evaluación, y cualquier cohorte distinta de 9 o mes fuera de 9–11. Tampoco se
 abre nada de V1: la evaluación final de M2 corre una sola vez con el artefacto
 congelado por I3, y esa ejecución es de I3, no de I1.
 
-## Estado local
+## Estado
 
-Preparado y probado localmente (7 pruebas sintéticas). No desplegado, sin `GRANT`,
-sin PR abierto. Se publica cuando I2 autorice el despliegue.
+**Desplegada y verificada como interfaz** el 2026-12-07, con la autorización de I2 registrada
+en Issue #4: `period_9` meses 9–11, 263 939 filas visibles y 89 361 entidades, ambas vistas
+`SECURE`, unicidad y alcance en cero, huella de contenido idéntica al manifiesto, y `SELECT`
+exclusivo al rol consumidor con auditoría que muestra solo ese grant más el `OWNERSHIP` del
+propietario. `V1` quedó intacta.
+
+El congelamiento de M2 está verificado en lo que se puede verificar: los dos `code_sha256` de
+`frozen_fit_v1.sql` y `frozen_validate_v1.sql` coinciden exactamente, y la identidad, el
+criterio, la referencia, la métrica y el `period_9_guard` son consistentes. El `config_hash`
+declarado (`bbd2d792…`) **no es recomponible** desde el JSON publicado porque la regla de
+canonicalización no está publicada; se solicita a I3 y se conserva el JSON con su SHA-256
+como evidencia complementaria de integridad. No se regenera el hash ni se tocan parámetros.
+
+La **evaluación final reservada no se ejecutó**. Es de I3, con el artefacto congelado, una
+sola vez y sin recalibrar.
