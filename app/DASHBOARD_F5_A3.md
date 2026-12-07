@@ -30,3 +30,30 @@ live a las 17:21:23 UTC, con `finsight_dashboard.py`,
 `SYSTEM$WAREHOUSE_RUNTIME` y `WH_PC4`. El historial privado usa las etiquetas
 `FIN-I3-DASHBOARD-DEPLOY` y `FIN-I3-DASHBOARD-LIVE`. La confirmación de
 despliegue deja pendiente la observación en Snowsight de F5 visible y A3 visual.
+
+## Verificación de las consultas del tablero
+
+I3 ejecutó el SQL del tablero desplegado con `R_AUDITOR`, roles secundarios
+desactivados y `WH_PC4`. El historial restringido con la etiqueta
+`FIN-I3-DASHBOARD-ACCEPTANCE-SQL` permite recuperar los QID, la identidad y
+las marcas de tiempo. La primera consulta auxiliar de metadatos falló al
+compilar. El lote de aceptación SQL se completó en una sesión posterior.
+
+| Control | Esperado | Observado |
+|---|---|---|
+| Cohorte 7, mes ordinal 11 | Una publicación experimental vigente por tarea | M1 P1M, 86 516 filas; M2 V1 ASSIGN, 84 220 filas; ambas `PUBLISHED` |
+| Cohorte 7, mes ordinal 10 | Sin selección predictiva compatible | 0 filas experimentales |
+| Corte descriptivo C2 | Una fila de KPI descriptivos | 1 fila en la consulta descriptiva independiente |
+| Alerta A3 persistida | Una alerta con 1 500 min, umbral 1 440 min, acción y responsable I2 | 1 alerta coincidente |
+
+La evidencia corresponde a las consultas del tablero. F5 visible y A3 visual
+siguen en `PARTIAL`. La revisión en Snowsight debe mostrar el mes incompatible,
+la conservación del corte BI, la alerta A3 y la restauración de la publicación
+en la prueba aislada coordinada por I2. El acceso del evaluador requiere
+comprobar la identidad exacta autorizada en la configuración privada.
+
+F1 segmentado sigue en `PARTIAL` hasta conciliar la pantalla y el CSV con el
+oráculo protegido. F6 requiere los ámbitos aprobados para ambas identidades
+y su validación en consultas, totales y exportaciones. F8 requiere dos trazas
+del participante en B6. El tablero actual admite una sola identidad y presenta
+los KPI descriptivos globales.
