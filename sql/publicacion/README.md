@@ -236,24 +236,32 @@ terminar para que el warehouse se suspenda por `auto_suspend=60`.
             MAX(CASE WHEN model_task='M2' THEN published_at END) AS m2_pub,
             SUM(CASE WHEN model_task='M2' AND result_label='INDEX_LOW'  THEN 1 ELSE 0 END) AS low,
             SUM(CASE WHEN model_task='M2' AND result_label='INDEX_MID'  THEN 1 ELSE 0 END) AS mid,
-            SUM(CASE WHEN model_task='M2' AND result_label='INDEX_HIGH' THEN 1 ELSE 0 END) AS high
+            SUM(CASE WHEN model_task='M2' AND result_label='INDEX_HIGH' THEN 1 ELSE 0 END) AS high,
+            84220 AS m2_expected_rows
      FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL
    ),
    aud AS (SELECT COUNT(*) AS audit_rows FROM EXAMEN_G9.DEV_I2.O2_OPERATION_AUDIT)
    SELECT 'filas_total' AS metrica, TO_VARCHAR(total_rows) AS observado FROM pub
    UNION ALL SELECT 'filas_m1', TO_VARCHAR(m1_rows) FROM pub
    UNION ALL SELECT 'filas_m2', TO_VARCHAR(m2_rows) FROM pub
-   UNION ALL SELECT 'frescura_m1_min', TO_VARCHAR(DATEDIFF('minute', m1_pub, CURRENT_TIMESTAMP())) FROM pub
-   UNION ALL SELECT 'frescura_m2_min', TO_VARCHAR(DATEDIFF('minute', m2_pub, CURRENT_TIMESTAMP())) FROM pub
+   UNION ALL SELECT 'frescura_m1_min', TO_VARCHAR(DATEDIFF('minute', m1_pub::TIMESTAMP_NTZ, CONVERT_TIMEZONE('UTC', CURRENT_TIMESTAMP())::TIMESTAMP_NTZ)) FROM pub
+   UNION ALL SELECT 'frescura_m2_min', TO_VARCHAR(DATEDIFF('minute', m2_pub::TIMESTAMP_NTZ, CONVERT_TIMEZONE('UTC', CURRENT_TIMESTAMP())::TIMESTAMP_NTZ)) FROM pub
    UNION ALL SELECT 'cobertura_m1_pct', TO_VARCHAR(ROUND(100.0*m1_rows/86516,4)) FROM pub
    UNION ALL SELECT 'cobertura_m2_pct', TO_VARCHAR(ROUND(100.0*m2_rows/88113,4)) FROM pub
-   UNION ALL SELECT 'publicacion_m2_pct', TO_VARCHAR(ROUND(100.0*m2_rows/NULLIF(m2_entities,0),4)) FROM pub
+   UNION ALL SELECT 'publicacion_m2_pct', TO_VARCHAR(ROUND(100.0*m2_rows/NULLIF(m2_expected_rows,0),4)) FROM pub
    UNION ALL SELECT 'share_LOW', TO_VARCHAR(ROUND(low::FLOAT/NULLIF(m2_rows,0),6)) FROM pub
    UNION ALL SELECT 'share_MID', TO_VARCHAR(ROUND(mid::FLOAT/NULLIF(m2_rows,0),6)) FROM pub
    UNION ALL SELECT 'share_HIGH', TO_VARCHAR(ROUND(high::FLOAT/NULLIF(m2_rows,0),6)) FROM pub
    UNION ALL SELECT 'auditoria_filas', TO_VARCHAR(audit_rows) FROM aud
    ORDER BY metrica;
    ```
+
+   `frescura_*` normaliza ambos extremos a `TIMESTAMP_NTZ`: `published_at::TIMESTAMP_NTZ`
+   y `CONVERT_TIMEZONE('UTC', CURRENT_TIMESTAMP())::TIMESTAMP_NTZ`. Se elige UTC explícito
+   para no depender de la zona de sesión ni mezclar `TIMESTAMP_NTZ` con `TIMESTAMP_LTZ`.
+   Los denominadores quedan separados: `cobertura_m2_pct = 84 220 / 88 113 = 95.5818 %`
+   (población elegible del manifiesto) y `publicacion_m2_pct = 84 220 / 84 220 = 100.0000 %`
+   (filas esperadas del conjunto M2 V1); `m2_entities` no se usa como denominador.
 
    Umbrales y acción: frescura `> 1440 min` (I2, marcar obsoleta), cobertura `< 95 %`
    (I2, bloquear promoción), deriva `> 10 pp` (I2, reportar). Referencias de segmento:

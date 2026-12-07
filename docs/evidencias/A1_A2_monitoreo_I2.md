@@ -109,7 +109,10 @@ que no son métricas de desempeño.
 
 - **Unicidad de la clave lógica ordinal:** `0` duplicados en `170 736` filas.
 - **Nulos indebidos:** `0` (`entity_key`, `input_hash`, `payload_hash`, `operation_id` e
-  identidad ordinal).
+  identidad ordinal). Presencia no nula **no** acredita recomposición del hash.
+- **Recomposición de `payload_hash`: parcial / no ejecutada.** La corrida no recalculó el
+  hash canónico de una fila publicada ni lo comparó contra el almacenado; el procedimiento
+  de publicación incluye esa guarda, pero no se reejecutó aquí. No se declara cobertura total.
 - **`prediction_at IS NULL` obligatorio** en `EXPERIMENTAL_ORDINAL`.
 - **Conciliación exacta entrada–salida:** `86 516` filas en `M1` y `84 220` en `M2 V1`.
 - **Inmutabilidad trazada:** `input_hash` y `config_hash` congelados por publicación.
@@ -122,7 +125,9 @@ que no son métricas de desempeño.
 - Aislamiento efectivo de `V_O2_PUBLISHED_OPERATIVE` (`0` filas y sin `GRANT SELECT` a
   `R_AUDITOR`).
 - Denegación efectiva (`RBAC`) para `R_AUDITOR` sobre `V_O2_PUBLICATION_HISTORY`,
-  `V_O2_CANDIDATO_CANONICO`, las tablas base de `DEV_I2`, `V2` y `period_9`.
+  `V_O2_CANDIDATO_CANONICO` y las tablas base de `DEV_I2`.
+- `R_AUDITOR` **sí** conserva `SELECT` sobre `V_M2_SAVINGS_INPUT_V2` y su metadata: es el
+  rol de la evaluación reservada. El rol excluido de `V2` y `period_9` es **`R_DEV_I2`**.
 
 ## A2/F7 · prueba controlada de antigüedad y payload para la demo con I3
 
