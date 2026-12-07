@@ -77,31 +77,55 @@ FROM staged s
 CROSS JOIN EXAMEN_G9.DEV_I1.M1_MANIFEST m
 WHERE m.DATASET_VERSION = 'm1-liab-v1';
 
--- Expect zero rows from each audit: only the owning role may hold a privilege on
--- either view. COPY GRANTS carries over every existing grant, so a stale permissive view
--- could hand its privileges to the new definition. Anything else stops the release and
--- goes to I2 to revoke; this file never revokes on its own.
--- This is the pre-consumption state. After I2 grants the consumer role, the expected
--- result is exactly one extra row: the role I2 names, with SELECT and nothing else.
--- Exact grantee set per view, not just a row count. INPUT_V1 serves the two
--- authorised consumers; METADATA_V1 stays with R_AUDITOR until I2 authorises more.
+-- Exact set per view: owner with ownership, each authorised consumer with the read
+-- privilege, and no delegation. Any other pair, a missing pair, a duplicate or a
+-- grant option turns this into a failure.
+-- INPUT_V1 serves the two authorised consumers plus the owner.
 SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_INPUT_V1;
-SELECT COUNT(*) AS GRANT_ROWS,
-       COUNT_IF("grantee_name" NOT IN ('R_BI_ANALYST', 'R_AUDITOR', 'R_DEV_I2')) AS UNEXPECTED_GRANTS,
-       LISTAGG("grantee_name" || ':' || "privilege", ', ')
-         WITHIN GROUP (ORDER BY "grantee_name" || ':' || "privilege") AS GRANTS
-FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
--- Expect UNEXPECTED_GRANTS = 0: the consumer role with the read privilege and the owner with ownership, R_DEV_I2:SELECT
-SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_METADATA_V1;
-SELECT COUNT(*) AS GRANT_ROWS,
-       COUNT_IF("grantee_name" NOT IN ('R_BI_ANALYST', 'R_AUDITOR')) AS UNEXPECTED_GRANTS,
-       LISTAGG("grantee_name" || ':' || "privilege", ', ')
-         WITHIN GROUP (ORDER BY "grantee_name" || ':' || "privilege") AS GRANTS
-FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
--- Expect UNEXPECTED_GRANTS = 0: the consumer role with the read privilege and the owner with ownership
+WITH actual AS (
+    SELECT "grantee_name" AS g, "privilege" AS p, "grant_option"::BOOLEAN AS d
+    FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+), expected AS (
+    SELECT column1 AS g, column2 AS p, column3::BOOLEAN AS d
+    FROM VALUES ('R_BI_ANALYST','OWNERSHIP',FALSE), ('R_AUDITOR','SELECT',FALSE), ('R_DEV_I2','SELECT',FALSE)
+), unexpected AS (
+    SELECT g, p FROM actual EXCEPT SELECT g, p FROM expected
+), missing AS (
+    SELECT g, p FROM expected EXCEPT SELECT g, p FROM actual
+), duplicated AS (
+    SELECT g, p FROM actual GROUP BY g, p HAVING COUNT(*) > 1
+)
+SELECT (SELECT COUNT(*) FROM unexpected)  AS UNEXPECTED_PAIRS,
+       (SELECT COUNT(*) FROM missing)     AS MISSING_PAIRS,
+       (SELECT COUNT(*) FROM duplicated)  AS DUPLICATE_PAIRS,
+       (SELECT COUNT(*) FROM actual WHERE d) AS DELEGATIONS,
+       (SELECT LISTAGG(g || ':' || p, ', ') WITHIN GROUP (ORDER BY g || ':' || p)
+          FROM actual) AS ACTUAL_PAIRS;
+-- Expect all four counters at 0 and ACTUAL_PAIRS equal to the expected set.
 
--- Expect zero rows outside this independently enumerated release scope.
--- A NULL cohort or month is a violation, never an unknown to skip, so negation
+-- METADATA_V1 stays with the reserved-audit role until I2 authorises more.
+SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_METADATA_V1;
+WITH actual AS (
+    SELECT "grantee_name" AS g, "privilege" AS p, "grant_option"::BOOLEAN AS d
+    FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+), expected AS (
+    SELECT column1 AS g, column2 AS p, column3::BOOLEAN AS d
+    FROM VALUES ('R_BI_ANALYST','OWNERSHIP',FALSE), ('R_AUDITOR','SELECT',FALSE)
+), unexpected AS (
+    SELECT g, p FROM actual EXCEPT SELECT g, p FROM expected
+), missing AS (
+    SELECT g, p FROM expected EXCEPT SELECT g, p FROM actual
+), duplicated AS (
+    SELECT g, p FROM actual GROUP BY g, p HAVING COUNT(*) > 1
+)
+SELECT (SELECT COUNT(*) FROM unexpected)  AS UNEXPECTED_PAIRS,
+       (SELECT COUNT(*) FROM missing)     AS MISSING_PAIRS,
+       (SELECT COUNT(*) FROM duplicated)  AS DUPLICATE_PAIRS,
+       (SELECT COUNT(*) FROM actual WHERE d) AS DELEGATIONS,
+       (SELECT LISTAGG(g || ':' || p, ', ') WITHIN GROUP (ORDER BY g || ':' || p)
+          FROM actual) AS ACTUAL_PAIRS;
+-- Expect all four counters at 0 and ACTUAL_PAIRS equal to the expected set.
+
 -- goes through COALESCE: `NOT (<predicate>)` alone would drop NULL keys.
 SELECT COUNT(*) AS OUT_OF_SCOPE_ROWS
 FROM EXAMEN_G9.DEV_I1.V_M2_SAVINGS_INPUT_V1
