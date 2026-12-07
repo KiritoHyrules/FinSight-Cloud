@@ -56,12 +56,17 @@ Nadie edita el consolidado de otro. Cada aporte va en `docs/matrices/contribucio
 
 ## 5. Qué falta y de quién depende
 
-1. `USAGE` de esquema para `R_AUDITOR` — I2.
-2. Revisión de D1 y de PR #3 — I3 e I2.
-3. Nombres físicos de la ruta ordinal y nulabilidad de `prediction_at` — I2.
-4. Cierre de las brechas de PR #5 (restauración gobernada, multi-entidad, M2) — I2.
-5. M2 ajustado y tablero — I3.
-6. Portada con datos de los integrantes — los tres.
+1. Congelamiento de M2 por I3 (`config_hash`, identidad del artefacto, parámetros, referencia y criterio antes de TEST).
+2. Autorización explícita de I2 para desplegar la interfaz **V2** y su cómputo `S/0`. La de evaluación de I3 no la sustituye.
+3. Revisión cruzada de M1 — I2 e I3.
+4. Nombres físicos de la ruta ordinal y nulabilidad de `prediction_at` — I2.
+5. Cierre de las brechas de PR #5 (multi-entidad, ruta ordinal) — I2.
+6. Comprobación efectiva de acceso de `R_AUDITOR` desde la identidad de I3.
+7. Portada con datos de los integrantes — los tres.
+
+## 5.1 Resultados de M2 reportados, no verificados
+
+I2 comunicó que I3 completó X0 y la calibración/validación real de M2 sobre `m2-savings-ordinal-v1`: cohorte 7, COMPOSITE 0.286669, referencia 0.088372, distribución 34.9 % / 32.0 % / 33.1 %, cobertura 95.6 %, `period_9` no consultado. **No los verifico ni los transcribo a B3**: van como fila de contribución de I3, con su evidencia y su criterio congelado. Lo único que registro acá es que fueron reportados y que la evaluación final reservada todavía no se ejecutó.
 
 ## 6. Cómo se verifica
 
