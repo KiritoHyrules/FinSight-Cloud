@@ -12,6 +12,9 @@ Design guards, all non-optional:
   configuration hash; only ``evaluate_holdout`` reads TEST, and only with that hash.
   That is the freeze the card asks for: the metric, the population rule and the
   estimator are fixed before the reserved partition is touched.
+* A second *selection* pass over TEST is refused. An identified audit reproduction is
+  allowed through ``reproduce_holdout`` and is marked as such; it cannot feed back
+  into fitting.
 * Model and persistence baseline always score the *same* eligible rows, so the
   comparison is like-for-like.
 * Absence is skipped, never imputed and never turned into zero.
@@ -32,8 +35,10 @@ from .preflight import (
     PROTOCOL_DATED,
     PROTOCOL_ORDINAL,
     PROTOCOLS,
+    PHASES,
     Window,
     feature_vector,
+    ordinal_separation,
     validate_ordinal_windows,
     validate_windows,
 )
@@ -42,6 +47,16 @@ MODEL_TASK = "M1"
 PRIMARY_METRIC = "MAE"
 _USE_STATUS = {PROTOCOL_ORDINAL: "EXPERIMENTAL", PROTOCOL_DATED: "CANDIDATE"}
 _ROW_FIELDS = ("entity", "step", "target_step", "features", "target", "segment")
+
+# Declared before any holdout access, and frozen into the config hash.
+ACCEPTANCE = {
+    "phase": "VALIDATION",
+    "primary_metric": "MAE",
+    "comparison": "model_mae_strictly_below_persistence_mae",
+    "population": "identical eligible rows for model and baseline",
+    "if_met": "EXPERIMENTAL_ADOPTED",
+    "if_missed": "EXPERIMENTAL_BASELINE_PREFERRED",
+}
 
 
 class RowRejected(ValueError):
@@ -57,7 +72,12 @@ def _canonical(value) -> str:
     return repr(value)
 
 
-def build_config(dataset_version, feature_column, protocol, windows) -> dict:
+def _iso(value):
+    return None if value is None else value.isoformat()
+
+
+def build_config(dataset_version, feature_column, protocol, windows,
+                 variant=None) -> dict:
     """The exact configuration that gets frozen. Order matters, so build it once."""
     if protocol not in PROTOCOLS:
         raise ValueError(f"Unknown protocol {protocol!r}; expected one of {PROTOCOLS}.")
@@ -66,15 +86,19 @@ def build_config(dataset_version, feature_column, protocol, windows) -> dict:
     return {
         "model_task": MODEL_TASK,
         "protocol": protocol,
+        "protocol_variant": variant,
         "dataset_version": dataset_version,
         "feature_columns": [feature_column],
         "primary_metric": PRIMARY_METRIC,
         "estimator": "univariate_ols_with_persistence_baseline",
+        "acceptance": dict(ACCEPTANCE),
         "windows": [
             {
                 "phase": window.phase,
                 "first_step": window.first_step,
                 "last_step": window.last_step,
+                "periods": list(window.periods) if window.periods else None,
+                "months": list(window.months) if window.months else None,
                 "first_prediction_at": _iso(window.first_prediction_at),
                 "last_prediction_at": _iso(window.last_prediction_at),
                 "label_as_of": _iso(window.label_as_of),
@@ -85,20 +109,18 @@ def build_config(dataset_version, feature_column, protocol, windows) -> dict:
     }
 
 
-def _iso(value):
-    return None if value is None else value.isoformat()
-
-
 def config_hash(config: Mapping) -> str:
     """Stable digest of the frozen configuration."""
     payload = ";".join(
         [
             _canonical(config["model_task"]),
             _canonical(config["protocol"]),
+            _canonical(config.get("protocol_variant")),
             _canonical(config["dataset_version"]),
             _canonical(tuple(config["feature_columns"])),
             _canonical(config["primary_metric"]),
             _canonical(config["estimator"]),
+            _canonical(config["acceptance"]),
             _canonical(config["code_version"]),
             _canonical(
                 tuple(
@@ -106,6 +128,8 @@ def config_hash(config: Mapping) -> str:
                         window["phase"],
                         window["first_step"],
                         window["last_step"],
+                        tuple(window["periods"]) if window["periods"] else None,
+                        tuple(window["months"]) if window["months"] else None,
                         window["first_prediction_at"],
                         window["last_prediction_at"],
                         window["label_as_of"],
@@ -180,19 +204,24 @@ def _eligible(row, feature_column, window, protocol, extraction_last_step, reaso
 
 
 def _population(rows, window, feature_column, protocol, extraction_last_step):
-    """Same population for the model and the baseline: one filtered list."""
+    """Same population for the model and the baseline: one filtered list.
+
+    Candidates are every row in the phase; eligible are the candidates that also pass
+    the maturity, availability and finiteness gates. A missing label is therefore a
+    counted exclusion, not an integrity failure.
+    """
     for row in rows:
         _require_row_shape(row)
 
-    if protocol == PROTOCOL_ORDINAL:
-        selected = [row for row in rows if window.first_step <= row["step"] <= window.last_step]
-    else:
+    if protocol == PROTOCOL_DATED and not window.uses_cohorts():
         selected = [
             row
             for row in rows
             if window.first_step <= row["step"] <= window.last_step
             and window.first_prediction_at <= row["prediction_at"] <= window.last_prediction_at
         ]
+    else:
+        selected = [row for row in rows if window.contains(row)]
 
     reason = defaultdict(int)
     eligible = [
@@ -261,8 +290,18 @@ def _metrics(rows, feature_column, slope, intercept):
     }
 
 
+def acceptance_result(metrics: Mapping) -> str:
+    """Apply the criterion that was frozen before the holdout was touched."""
+    model, baseline = metrics.get("model_mae"), metrics.get("persistence_mae")
+    if model is None or baseline is None:
+        return "NOT_EVALUABLE"
+    if not metrics.get("same_population"):
+        return "NOT_EVALUABLE"
+    return ACCEPTANCE["if_met"] if model < baseline else ACCEPTANCE["if_missed"]
+
+
 def fit(rows, windows, dataset_version, feature_column,
-        protocol=PROTOCOL_ORDINAL, extraction_last_step=12):
+        protocol=PROTOCOL_ORDINAL, extraction_last_step=12, variant=None):
     """Fit on TRAIN, evaluate VALIDATION, and stop there.
 
     TEST is never read: the returned ``config_hash`` is the freeze token that
@@ -276,6 +315,8 @@ def fit(rows, windows, dataset_version, feature_column,
         validate_ordinal_windows(windows)
     else:
         raise ValueError(f"Unknown protocol {protocol!r}.")
+    if tuple(window.phase for window in windows) != PHASES:
+        raise ValueError("Expected TRAIN, VALIDATION and TEST.")
 
     by_phase = {window.phase: window for window in windows}
     train = by_phase["TRAIN"]
@@ -289,7 +330,7 @@ def fit(rows, windows, dataset_version, feature_column,
         [(row["features"][feature_column], row["target"]) for row in train_rows]
     )
 
-    config = build_config(dataset_version, feature_column, protocol, windows)
+    config = build_config(dataset_version, feature_column, protocol, windows, variant)
     digest = config_hash(config)
 
     validation = {}
@@ -298,9 +339,11 @@ def fit(rows, windows, dataset_version, feature_column,
         validation_rows, coverage = _population(
             rows, window, feature_column, protocol, extraction_last_step
         )
+        metrics = _metrics(validation_rows, feature_column, slope, intercept)
         validation = {
             "coverage": coverage,
-            "metrics": _metrics(validation_rows, feature_column, slope, intercept),
+            "metrics": metrics,
+            "acceptance": acceptance_result(metrics),
         }
 
     artifact = {
@@ -312,8 +355,11 @@ def fit(rows, windows, dataset_version, feature_column,
         "intercept": intercept,
         "config_hash": digest,
         "protocol": protocol,
+        "protocol_variant": variant,
         "use_status": _USE_STATUS[protocol],
+        "acceptance": dict(ACCEPTANCE),
         "holdout_evaluated": False,
+        "holdout_audits": 0,
     }
 
     return {
@@ -322,6 +368,9 @@ def fit(rows, windows, dataset_version, feature_column,
         "config_hash": digest,
         "train": {"n": len(train_rows), "coverage": train_coverage},
         "validation": validation,
+        "separation": (
+            ordinal_separation(list(windows)) if windows[0].uses_cohorts() else None
+        ),
     }
 
 
@@ -329,7 +378,7 @@ def evaluate_holdout(pipeline, rows, freeze_hash, extraction_last_step=12):
     """Score TEST exactly once, against the frozen configuration.
 
     Refuses a mismatched hash, a re-used freeze, or a pipeline that already saw the
-    holdout. Repeated holdout scoring must be reported as a limitation, never hidden.
+    holdout. Use :func:`reproduce_holdout` for an identified audit re-run.
     """
     artifact = pipeline["artifact"]
     if artifact.get("holdout_evaluated"):
@@ -337,19 +386,49 @@ def evaluate_holdout(pipeline, rows, freeze_hash, extraction_last_step=12):
     if freeze_hash != pipeline["config_hash"]:
         raise ValueError("Freeze hash does not match the fitted configuration.")
 
+    result = _score_phase(pipeline, rows, "TEST", extraction_last_step)
+    artifact["holdout_evaluated"] = True
+    return {**result, "purpose": "SELECTION", "audit_id": None}
+
+
+def reproduce_holdout(pipeline, rows, freeze_hash, audit_id, extraction_last_step=12):
+    """Re-run an *orthogonal* scoring of the frozen artifact, without refitting.
+
+    Only permitted after the single selection pass, only with a non-empty audit id,
+    and never allowed to alter the artifact or feed back into the configuration.
+    """
+    artifact = pipeline["artifact"]
+    if not artifact.get("holdout_evaluated"):
+        raise ValueError("No selection pass exists yet; use evaluate_holdout first.")
+    if not audit_id or not str(audit_id).strip():
+        raise ValueError("An audit reproduction needs a non-empty audit identifier.")
+    if freeze_hash != pipeline["config_hash"]:
+        raise ValueError("Freeze hash does not match the fitted configuration.")
+
+    result = _score_phase(pipeline, rows, "TEST", extraction_last_step)
+    artifact["holdout_audits"] = int(artifact.get("holdout_audits", 0)) + 1
+    return {**result, "purpose": "AUDIT_REPRODUCTION", "audit_id": str(audit_id)}
+
+
+def _score_phase(pipeline, rows, phase, extraction_last_step):
+    artifact = pipeline["artifact"]
     config = pipeline["config"]
     protocol = config["protocol"]
     feature_column = config["feature_columns"][0]
-    test = next((window for window in _windows_from(config) if window.phase == "TEST"), None)
-    if test is None:
-        raise ValueError("The frozen configuration has no TEST window.")
+    window = next((w for w in _windows_from(config) if w.phase == phase), None)
+    if window is None:
+        raise ValueError(f"The frozen configuration has no {phase} window.")
 
-    test_rows, coverage = _population(
-        rows, test, feature_column, protocol, extraction_last_step
+    phase_rows, coverage = _population(
+        rows, window, feature_column, protocol, extraction_last_step
     )
-    metrics = _metrics(test_rows, feature_column, artifact["slope"], artifact["intercept"])
-    artifact["holdout_evaluated"] = True
-    return {"coverage": coverage, "metrics": metrics, "protocol": protocol}
+    metrics = _metrics(phase_rows, feature_column, artifact["slope"], artifact["intercept"])
+    return {
+        "coverage": coverage,
+        "metrics": metrics,
+        "protocol": protocol,
+        "acceptance": acceptance_result(metrics),
+    }
 
 
 def _windows_from(config) -> tuple[Window, ...]:
@@ -362,6 +441,8 @@ def _windows_from(config) -> tuple[Window, ...]:
             _parse(item["first_prediction_at"]),
             _parse(item["last_prediction_at"]),
             _parse(item["label_as_of"]),
+            tuple(item["periods"]) if item.get("periods") else None,
+            tuple(item["months"]) if item.get("months") else None,
         )
         for item in config["windows"]
     )
@@ -373,14 +454,14 @@ def _parse(value):
 
 def fit_and_evaluate(rows, windows, dataset_version, feature_column,
                      protocol=PROTOCOL_ORDINAL, extraction_last_step=12,
-                     freeze_hash=None):
+                     freeze_hash=None, variant=None):
     """Convenience: fit, then optionally open the holdout with an explicit freeze.
 
     Without ``freeze_hash`` the holdout stays closed and ``holdout`` is ``None``.
     """
     pipeline = fit(
         rows, windows, dataset_version, feature_column,
-        protocol=protocol, extraction_last_step=extraction_last_step,
+        protocol=protocol, extraction_last_step=extraction_last_step, variant=variant,
     )
     pipeline["holdout"] = None
     if freeze_hash is not None:
