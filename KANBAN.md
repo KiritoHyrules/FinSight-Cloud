@@ -101,7 +101,7 @@ Estados iniciales propuestos; actualizar después de bootstrap. `R=Ready`, `B=Ba
 |---|---|---|---|---|
 | G0 | I2; I1 repo; I3 app | D | — | Identidades, saldo, grants, conexión, smoke cloud, repo |
 | G1 | I1 | D | Borrador durante G0; freeze tras acceso y runtime verificados | Contrato común ratificado (v0.1 integrado en `aa57d3f`) |
-| D1 | I1 | P | Auditoría de solo lectura tras autorización de saldo/acceso G0; G1 para freeze | Ingesta/linaje, PIT, particiones; F2 no ejecutada para el examen y declarada parcial en §2.10 |
+| D1 | I1 | P | Auditoría de solo lectura tras autorización de saldo/acceso G0; G1 para freeze | Integrado en `main` (`7accac1`) como diagnóstico de solo lectura. Ingesta/linaje, PIT, particiones y caso testigo acreditados; **F2 PARTIAL** y el SQL genérico no acreditado en Snowflake |
 | O1 | I2 | R | G0 | Continuidad y oráculo F1; PR #5 listo para revisión final en `2072145` |
 | U1 | I3 | D | Acceso y presupuesto G0; puede iniciar smoke durante G0, G1 para contrato | Smoke PASS en ambos perfiles; integrado en `main` (`abca80f`) |
 | P1 | I2 | R | G1 | Pipeline y publicación versionada; incluido en PR #5 en revisión |
