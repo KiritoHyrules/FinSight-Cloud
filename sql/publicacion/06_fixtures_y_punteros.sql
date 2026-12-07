@@ -80,13 +80,13 @@ WHEN NOT MATCHED THEN INSERT (
   CURRENT_TIMESTAMP(), CURRENT_TIMESTAMP()
 );
 
--- Puntero predictivo: un registro por alcance. Arranca vacío y la publicación
--- mueve solo el alcance correspondiente (CONSUMER o CONTROL) sin tocar el BI ni
--- el otro alcance. Así un puntero CONSUMER vigente nunca es reiniciado por X0.
+-- Puntero predictivo. CONSUMER y CONTROL conservan una fila por alcance; la
+-- publicación mueve solo el alcance correspondiente sin tocar el BI ni el otro
+-- alcance, así un puntero CONSUMER vigente nunca es reiniciado por X0.
 MERGE INTO EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER t
 USING (
   SELECT 'PREDICTIVE' AS pointer_name, column1 AS pointer_scope
-  FROM VALUES ('CONSUMER'), ('CONTROL'), ('EXPERIMENTAL_ORDINAL')
+  FROM VALUES ('CONSUMER'), ('CONTROL')
 ) s
   ON t.pointer_name = s.pointer_name
  AND t.pointer_scope = s.pointer_scope
@@ -94,4 +94,26 @@ WHEN NOT MATCHED THEN INSERT (
   pointer_name, pointer_scope, pointer_state, updated_at, lock_version
 ) VALUES (
   'PREDICTIVE', s.pointer_scope, 'GOVERNED_EMPTY', CURRENT_TIMESTAMP(), 0
+);
+
+-- EXPERIMENTAL_ORDINAL: una fila vigente por model_task, de modo que publicar M2 no
+-- desplaza a M1 ni viceversa. Se retira la fila heredada vacía sin model_task y se
+-- siembran M1 y M2 si faltan.
+DELETE FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
+WHERE pointer_name = 'PREDICTIVE'
+  AND pointer_scope = 'EXPERIMENTAL_ORDINAL'
+  AND model_task IS NULL
+  AND pointer_state = 'GOVERNED_EMPTY';
+
+INSERT INTO EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER (
+  pointer_name, pointer_scope, model_task, pointer_state, updated_at, lock_version
+)
+SELECT 'PREDICTIVE', 'EXPERIMENTAL_ORDINAL', tasks.model_task,
+       'GOVERNED_EMPTY', CURRENT_TIMESTAMP(), 0
+FROM (SELECT 'M1' AS model_task UNION ALL SELECT 'M2') tasks
+WHERE NOT EXISTS (
+  SELECT 1 FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER p
+  WHERE p.pointer_name = 'PREDICTIVE'
+    AND p.pointer_scope = 'EXPERIMENTAL_ORDINAL'
+    AND p.model_task = tasks.model_task
 );

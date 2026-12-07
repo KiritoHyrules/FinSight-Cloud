@@ -111,6 +111,16 @@ AS $$
   , 256)
 $$;
 
+-- Valor canónico del eje ordinal para este examen (contracts/ORDINAL_EXTENSION.md).
+-- El flujo ordinal (03 registro, 04 publicación, 05 vista) lo usa por defecto y lo
+-- valida. No es una fecha ni se recalcula en huellas ya emitidas por v0.1.
+CREATE OR REPLACE FUNCTION EXAMEN_G9.DEV_I2.O2_CANONICAL_AXIS_VERSION()
+RETURNS VARCHAR
+LANGUAGE SQL
+AS $$
+  'ordinal-cohort-month/v1'
+$$;
+
 CREATE OR REPLACE FUNCTION EXAMEN_G9.DEV_I2.O2_DERIVE_OPERATION_ID_ORDINAL(
   P_MODEL_TASK        VARCHAR,
   P_MODEL_VERSION     VARCHAR,

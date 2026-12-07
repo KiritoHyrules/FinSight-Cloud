@@ -2,7 +2,7 @@
 -- Cada vista resuelve EXCLUSIVAMENTE el puntero de su alcance:
 --   V_O2_PUBLISHED_OPERATIVE            -> pointer_scope='CONSUMER'
 --   V_O2_PUBLISHED_CONTROL              -> pointer_scope='CONTROL' (X0)
---   V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL -> pointer_scope='EXPERIMENTAL_ORDINAL'
+--   V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL -> pointer_scope='EXPERIMENTAL_ORDINAL' por model_task
 -- Las vistas unen por `publication_id` (no solo por operation_id) para devolver TODAS
 -- las entidades de una publicación multi-entidad. Fail-closed: si el puntero del
 -- alcance está vacío, en GOVERNED_EMPTY o es ambiguo, la vista devuelve 0 filas.
@@ -104,21 +104,24 @@ WHERE p.publication_scope = 'CONTROL'
   AND p.instant_kind = 'DATE_VERIFIED'
   AND p.dataset_version LIKE 'X0-%';
 
--- Vista experimental ordinal (nombre exacto del contrato 91ce30e). Resuelve solo el
--- puntero EXPERIMENTAL_ORDINAL, exige use_status='EXPERIMENTAL' e
--- instant_kind='ORDINAL_EXPERIMENTAL', y entrega prediction_at NULL (la identidad va
--- en axis_version, prediction_cohort y prediction_month). Devuelve todas las entidades
--- de la publicación apuntada.
+-- Vista experimental ordinal (nombre exacto del contrato 91ce30e). Resuelve el puntero
+-- EXPERIMENTAL_ORDINAL por (model_task, publication_id): M1 y M2 coexisten como filas
+-- de puntero distintas y la vista devuelve simultáneamente la última publicación
+-- gobernada vigente de cada tarea. Es fail-closed por tarea si su fila falta o es
+-- ambigua. Exige use_status='EXPERIMENTAL', instant_kind='ORDINAL_EXPERIMENTAL' y el
+-- axis_version canónico; entrega prediction_at NULL (la identidad va en axis_version,
+-- prediction_cohort y prediction_month). Devuelve todas las entidades de cada publicación.
 CREATE OR REPLACE VIEW EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL AS
 WITH active_pointer AS (
-  SELECT publication_id, operation_id
+  SELECT model_task, publication_id, operation_id
   FROM EXAMEN_G9.DEV_I2.O2_PREDICTIVE_POINTER
   WHERE pointer_name = 'PREDICTIVE'
     AND pointer_scope = 'EXPERIMENTAL_ORDINAL'
     AND pointer_state = 'GOVERNED_PUBLICATION'
+    AND model_task IS NOT NULL
     AND publication_id IS NOT NULL
     AND operation_id IS NOT NULL
-  QUALIFY COUNT(*) OVER () = 1
+  QUALIFY COUNT(*) OVER (PARTITION BY model_task) = 1
 )
 SELECT
   p.publication_id,
@@ -150,10 +153,12 @@ SELECT
 FROM EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED p
 JOIN active_pointer ptr
   ON p.publication_id = ptr.publication_id
+ AND p.model_task = ptr.model_task
 WHERE p.publication_scope = 'EXPERIMENTAL_ORDINAL'
   AND p.status = 'PUBLISHED'
   AND p.use_status = 'EXPERIMENTAL'
-  AND p.instant_kind = 'ORDINAL_EXPERIMENTAL';
+  AND p.instant_kind = 'ORDINAL_EXPERIMENTAL'
+  AND p.axis_version = 'ordinal-cohort-month/v1';
 
 -- Alias de compatibilidad solicitado: apunta solo al puntero experimental ordinal.
 CREATE OR REPLACE VIEW EXAMEN_G9.DEV_I2.V_O2_EXPERIMENTAL_PUBLISHED AS
