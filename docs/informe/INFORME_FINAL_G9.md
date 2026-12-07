@@ -75,6 +75,33 @@ F1 exige conciliar dos KPI entre cálculo independiente, SQL y tablero, y reprod
 
 Se decidió **no reajustar** contra la prueba reservada y **no promover** un modelo que pierde contra su referencia. Esa decisión, tomada antes de abrir TEST, es la que da valor metodológico al resultado negativo de M1.
 
+### 1.5 Dos cadenas completas de trazabilidad
+
+El enunciado exige dos cadenas desde la fuente y su versión hasta el KPI o la predicción y la acción esperada. Son dos cadenas **distintas** y no comparten población.
+
+**Cadena A — descriptiva (PC3/PC4 → KPI → acción).**
+
+| Eslabón | Artefacto y versión |
+|---|---|
+| Fuente | Hechos de ahorro y digital de PC3/PC4 en `PC4_G9_R20261206T160021.ANALYTICS` |
+| Cortes | `C1` (histórico) y `C2` (corregido), identificados en SQL por `CUT_ID` y en el tablero por el selector «Corte BI» |
+| Capa analítica | `V_PC4_KPI_CORTE_ACL` con ámbito gobernado U+V y `period_1` |
+| KPI | Los seis KPI de §1.2, conciliados a 2.93e-9 |
+| Acción | Revisión diagnóstica del comportamiento del ahorro, registrada en B6 |
+
+**Cadena B — predictiva (fuente → modelo → publicación → acción).**
+
+| Eslabón | Artefacto y versión |
+|---|---|
+| Fuente | `liabilities.csv`, Kaggle `jcrb22/data-banco-bbva` v1 (ODbL 1.0) |
+| Ingesta | Manifiesto `m1-liab-v1`, SHA-256 `81070218…`, 8 876 560 filas en `M1_STG_SAVINGS` |
+| Modelo | M1 congelado `m1-ols-m1-liab-v1-3d53685af1f9-m1-fit-2`, `config_hash 3d53685a…` |
+| Publicación | `EXPERIMENTAL_ORDINAL`, 86 516 resultados, `publication_id 75cb6f85…` |
+| Consumo | `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` → tablero, sección «Publicaciones experimentales» |
+| Acción | Decisión de C1 en B6, con M1 como experimental y la persistencia como referencia |
+
+**Período y segmento de control.** El enunciado pide verificar un período o segmento de control. Lo acreditado es: **control de segmento** por la comparación entre el perfil restringido (U) y el completo (U+V), que excluye V en pantalla, detalle y exportación (F6); y **control de período** por el desglose de los meses 11 y 12 dentro de `period_1` (figuras 5 y 6). **No** hay un período de control independiente del corte acreditado, y no se declara.
+
 ---
 
 ## 2. Preparación temporal
@@ -187,6 +214,8 @@ Cobertura de la reservada: **96.708855 %** (2 941 ventanas incompletas excluidas
 **Comparación con la referencia**: la referencia de signo concentra ~97 % en un solo grupo, así que su separación es baja por construcción. La comparación es válida porque usa la misma población elegible y la misma ventana, pero **no** convierte a M2 en un modelo predictivo.
 
 **Perfiles de segmento — qué está acreditado**. Lo único persistido en los artefactos es la **participación** de cada segmento (34.92 / 31.96 / 33.12 % en VALIDATION y 35.62 / 33.14 / 31.23 % en la reservada) junto con la separación η². Los perfiles cuantitativos por segmento —media de nivel, cambio y rango dentro de cada tramo— los calcula el SQL reservado (`models/m2/frozen_test_v2.sql`, CTE `profiles`) pero **no quedaron persistidos** en ningún artefacto ni en la evidencia integrada. Por eso **no se reportan**: inventarlos sería reconstruir un resultado que no está acreditado.
+
+**Ejemplo de asignación inestable — no acreditado**. El enunciado pide dos ejemplos de error o asignación inestable. M1 aporta sus dos errores (§3.1). Para M2 **no hay un ejemplo por entidad persistido**: los artefactos solo guardan participaciones por segmento. Lo observable es el desplazamiento de participaciones entre cohortes al mismo mes relativo —`INDEX_LOW` 34.92 % → 35.62 % y `INDEX_HIGH` 33.12 % → 31.23 %—, que mide estabilidad descriptiva entre cohortes y **no** una reasignación individual. Se declara como brecha.
 
 **Estabilidad: dos cosas distintas**. La comparación entre cohortes 7 y 9 al mismo mes relativo muestra que la separación se mantiene (0.286669 → 0.285327) y que las participaciones cambian de orden entre LOW y HIGH. Eso es **estabilidad descriptiva entre cohortes**, no estabilidad temporal posterior: no hay ventana posterior a la reservada ni etiquetas maduras que permitan medirla.
 
@@ -326,14 +355,14 @@ El resultado más valioso no es un modelo ganador: es que el proyecto **puede de
 
 Contrastado con las evidencias integradas. «Acreditada» significa que existe ejecución remota con identificador y artefacto; «parcial» que solo hay parte de la cadena.
 
-| Etapa obligatoria | Servicio y recurso | Identificador (prefijo) | Estado | Evidencia |
-|---|---|---|---|---|
-| 1. Ingesta y almacenamiento | Snowflake `EXAMEN_G9.DEV_I1`, `WH_PC4` | `01c8e7f8…` | **Acreditada**: 8 876 560 filas, manifiesto y gate-2 en 0 fallas | `docs/matrices/B2_disponibilidad_temporal.csv`; `sql/m1/10_ingest.sql` |
-| 2. ETL/ELT y capa analítica | Snowflake | `01c8e7fc…` | **Acreditada**: dataset construido y gate-2; capa analítica en `V_PC4_KPI_CORTE_ACL` | `sql/m1/20_dataset.sql`, `sql/m1/30_gate.sql`; `baseline/README.md` |
-| 3. Datos para modelado | Snowflake | — | **Parcial**: particiones y madurez declaradas; F2 sin protocolo completo | Informe §2.3–2.4; `B2` |
-| 4. Entrenamiento y evaluación | Snowflake | `01c8e7fd…`, `01c8e7fe…`, `FIN-M2-RESERVED-V2-I3-` | **Acreditada**: M1 congelado y una reservada; M2 congelado y reservada única | `docs/informe/03_comparacion_m1.md` y `03_comparacion_m2.md`; `B3` |
-| 5. Inferencia y publicación | Snowflake `DEV_I2` | `01c8ea1d…` | **Acreditada**: 170 736 filas, `IDEMPOTENT_NOOP`, bloqueo y restauración | `docs/evidencias/O2_aceptacion_I2.md` §7; `B4`, `B7` |
-| 6. Tablero, pruebas y entrega | Snowflake / Snowsight | `FIN-I3-U2-LIVE-` | **Parcial**: tablero y F1/F5/F6/F7/F8 aceptados; entrega y acceso del evaluador pendientes | `B5`; `app/DASHBOARD_F5_A3.md`; §8 |
+| Etapa obligatoria | Servicio y recurso | Entorno | Identidad ejecutora | Identificador (prefijo) | Estado | Evidencia |
+|---|---|---|---|---|---|---|
+| 1. Ingesta y almacenamiento | Snowflake `EXAMEN_G9.DEV_I1`, `WH_PC4` | `DEV_I1` | rol de I1 | **Acreditada**: 8 876 560 filas, manifiesto y gate-2 en 0 fallas | `docs/matrices/B2_disponibilidad_temporal.csv`; `sql/m1/10_ingest.sql` |
+| 2. ETL/ELT y capa analítica | Snowflake | `DEV_I1` y capa PC4 | rol de I1 | **Acreditada**: dataset construido y gate-2; capa analítica en `V_PC4_KPI_CORTE_ACL` | `sql/m1/20_dataset.sql`, `sql/m1/30_gate.sql`; `baseline/README.md` |
+| 3. Datos para modelado | Snowflake | `DEV_I1` | rol de I1 | **Parcial**: particiones y madurez declaradas; F2 sin protocolo completo | Informe §2.3–2.4; `B2` |
+| 4. Entrenamiento y evaluación | Snowflake | `DEV_I1` | rol de I1 (M1) y `R_AUDITOR` (M2) | **Acreditada**: M1 congelado y una reservada; M2 congelado y reservada única | `docs/informe/03_comparacion_m1.md` y `03_comparacion_m2.md`; `B3` |
+| 5. Inferencia y publicación | Snowflake `DEV_I2` | `DEV_I2` | rol de I2 | **Acreditada**: 170 736 filas, `IDEMPOTENT_NOOP`, bloqueo y restauración | `docs/evidencias/O2_aceptacion_I2.md` §7; `B4`, `B7` |
+| 6. Tablero, pruebas y entrega | Snowflake / Snowsight | `DEV_I3` | propietario de la app y `R_AUDITOR` | **Parcial**: tablero y F1/F5/F6/F7/F8 aceptados; entrega y acceso del evaluador pendientes | `B5`; `app/DASHBOARD_F5_A3.md`; §8 |
 
 ## 7. Anexo — Figuras
 
