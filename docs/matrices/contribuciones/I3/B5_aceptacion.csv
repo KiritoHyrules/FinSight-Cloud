@@ -1,1 +1,2 @@
 prueba,entorno,recurso_cloud,entradas,esperado,observado,estado,intento,enlace_autorizado
+F1,Snowflake y Snowsight,App privada de conciliación histórica,C1 y C2 / period_1 / K03 y K04,Conciliación de oráculo SQL pantalla y CSV con tolerancia 1e-6 y control de segmento,SQL concilió ambos KPI en ambos cortes. La primera pantalla mostró K04 con resolución insuficiente. Pendientes el reintento en pantalla y CSV y el control segmentado.,PARTIAL,Primera revisión de pantalla,Índice reproducible en app/F1_CONCILIACION.md. Evidencia íntegra restringida.
