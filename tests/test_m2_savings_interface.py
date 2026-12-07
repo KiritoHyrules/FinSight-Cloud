@@ -43,6 +43,15 @@ class SavingsInterfaceTests(unittest.TestCase):
         self.assertNotIn("IF NOT EXISTS", self.release_sql.upper())
         self.assertIn("OR REPLACE SECURE VIEW", self.release_sql)
 
+    def test_the_release_never_grants_privileges(self):
+        for path in SQL.parent.glob("*.sql"):
+            code = "\n".join(line for line in path.read_text(encoding="utf-8").splitlines()
+                             if not line.strip().startswith("--")).upper()
+            for forbidden in ("GRANT ", "CREATE ROLE", "ALTER ROLE", "CREATE USER",
+                              "DROP ROLE"):
+                self.assertNotIn(forbidden, code,
+                                 msg=f"{path.name} issues {forbidden.strip()}")
+
     def test_exact_grain_scope_and_observed_zero(self):
         self.deploy()
         self.db.executemany("INSERT INTO M1_STG_SAVINGS VALUES (?, ?, ?, ?)", [

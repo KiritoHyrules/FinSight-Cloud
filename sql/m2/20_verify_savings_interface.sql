@@ -50,6 +50,42 @@ LEFT JOIN source_counts s ON s.COHORT_ID = p.COHORT_ID
 LEFT JOIN visible v ON v.COHORT_ID = p.COHORT_ID
 ORDER BY p.COHORT_ID;
 
+-- Expect MATCHES_STAGING_CONTENT = TRUE.
+-- A hash stored in the manifest proves what was registered, not what the mutable table
+-- holds today. This compares the aggregates the manifest recorded at load time against
+-- the current contents of M1_STG_SAVINGS, so a table altered after registration is
+-- caught even though M1_MANIFEST still shows the same SHA256.
+WITH staged AS (
+    SELECT COUNT(*) AS STAGED_ROWS, COUNT(DISTINCT ID) AS STAGED_ENTITIES,
+           COUNT(*) - COUNT(SAVINGS_INDEX) AS STAGED_NULLS,
+           SUM(CASE WHEN SAVINGS_INDEX = 0 THEN 1 ELSE 0 END) AS STAGED_ZEROS,
+           SUM(SAVINGS_INDEX) AS STAGED_TOTAL
+    FROM EXAMEN_G9.DEV_I1.M1_STG_SAVINGS
+)
+SELECT s.STAGED_ROWS, m.EXPECTED_ROWS,
+       s.STAGED_ENTITIES, GET(m.MANIFEST:entities)::NUMBER AS MANIFEST_ENTITIES,
+       s.STAGED_NULLS, GET(m.MANIFEST:null_savings)::NUMBER AS MANIFEST_NULLS,
+       s.STAGED_ZEROS, GET(m.MANIFEST:zero_savings)::NUMBER AS MANIFEST_ZEROS,
+       s.STAGED_TOTAL, GET(m.MANIFEST:sum_savings)::NUMBER(38,10) AS MANIFEST_TOTAL,
+       (s.STAGED_ROWS = m.EXPECTED_ROWS
+        AND s.STAGED_ENTITIES = GET(m.MANIFEST:entities)::NUMBER
+        AND s.STAGED_NULLS = GET(m.MANIFEST:null_savings)::NUMBER
+        AND s.STAGED_ZEROS = GET(m.MANIFEST:zero_savings)::NUMBER
+        AND ABS(s.STAGED_TOTAL - GET(m.MANIFEST:sum_savings)::NUMBER(38,10)) < 0.0001
+        AND GET(m.MANIFEST:ids_in_multiple_periods)::NUMBER = 0) AS MATCHES_STAGING_CONTENT
+FROM staged s
+CROSS JOIN EXAMEN_G9.DEV_I1.M1_MANIFEST m
+WHERE m.DATASET_VERSION = 'm1-liab-v1';
+
+-- Expect zero rows from each audit: only the owning role may hold a privilege on
+-- either view. COPY GRANTS carries over every existing grant, so a stale permissive view
+-- could hand its privileges to the new definition. Anything else stops the release and
+-- goes to I2 to revoke; this file never revokes on its own.
+SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_INPUT_V1;
+SELECT * FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE GRANTEE_NAME <> 'R_BI_ANALYST';
+SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_METADATA_V1;
+SELECT * FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE GRANTEE_NAME <> 'R_BI_ANALYST';
+
 -- Expect zero rows outside this independently enumerated release scope.
 -- A NULL cohort or month is a violation, never an unknown to skip, so negation
 -- goes through COALESCE: `NOT (<predicate>)` alone would drop NULL keys.

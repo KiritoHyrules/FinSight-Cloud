@@ -17,17 +17,39 @@ El corte ordinal `m2-savings-ordinal-v1` se describe en
 visibles esperadas por cohorte, tomadas de los agregados previos del extracto.
 La población elegible de M2 no es el total fuente: depende de tener los tres
 meses consecutivos de la ventana con valores observados, incluido el cero.
-Las cohortes 6, 8 y 9 quedan fuera. `period_9` es el `TEST` reservado de M1 y
-no se abre en esta versión: haría falta una revisión versionada
-(`m2-savings-ordinal-v2`) después de que cierren ambas evaluaciones finales. No
-ampliar la versión vigente ni abrir la cohorte reservada por cambio in situ.
+Las cohortes 6, 8 y 9 quedan fuera. `period_9` es el `TEST` reservado de M1 y no
+se abre en esta versión. Abrirlo exige dos condiciones, en este orden: la
+evaluación reservada de M1 completada y, después, el artefacto y el protocolo de
+M2 congelados. No exige terminar la evaluación final de M2: esperar eso haría
+circular la dependencia, porque M2 necesita esos datos para evaluarse. La
+apertura se hace con una interfaz versionada e independiente
+(`m2-savings-ordinal-v2`) y autorización explícita, nunca ampliando la vigente
+por cambio in situ.
 
 ## Verificación y acceso
+
+Antes de desplegar se ejecuta `00_preflight.sql`, que es de solo lectura y usa
+solo metadatos: registra el rol efectivo y sus privilegios sobre `DEV_I1` para
+no pedirle a I2 un `CREATE VIEW` que ya existe. Si faltara, el propio despliegue
+falla con un error explícito. Ningún archivo de `sql/m2/` emite `GRANT`, crea
+roles ni cambia privilegios.
 
 I1 despliega `10_savings_interface.sql` y ejecuta
 `20_verify_savings_interface.sql` solo tras confirmar alcance y costo cero.
 No habilitar consumo si no coinciden la estructura, las seis poblaciones
-esperadas, la unicidad y el alcance.
+esperadas, la unicidad, el alcance, la huella de contenido y la auditoría de
+grants.
+
+La huella de contenido compara los agregados que el manifiesto registró en la
+carga (filas, entidades, nulos, ceros, suma) contra lo que la tabla contiene
+hoy. Un `SHA256` registrado demuestra qué se registró, no que una tabla mutable
+siga igual; por eso la correspondencia se mide sobre el contenido.
+
+La auditoría de grants existe porque `COPY GRANTS` conserva todo permiso previo,
+incluidos los que no queremos. La regla es explícita: sobre las dos vistas solo
+puede figurar el rol propietario, y cualquier otro otorgante detiene la
+publicación y va a I2 para que lo revoque. Este repositorio no revoca por su
+cuenta.
 
 El despliegue es idempotente y siempre gana: usa `OR REPLACE SECURE VIEW`, que
 en Snowflake equivale a un `DROP` + `CREATE` atómico, con `COPY GRANTS` para no
