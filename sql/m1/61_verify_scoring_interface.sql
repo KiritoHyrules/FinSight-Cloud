@@ -39,20 +39,48 @@ SELECT CONFIG_HASH, MODEL_VERSION, CODE_VERSION, DATASET_HASH, PROTOCOL_VARIANT,
        SLOPE, INTERCEPT
 FROM EXAMEN_G9.DEV_I1.V_M1_FROZEN_COEFFICIENTS;
 
--- Expect zero rows before enabling consumption: only the owning role holds a privilege.
--- After I2's authorization the expected result is exactly one more row for R_AUDITOR.
--- Exact grantee set per view, not just a row count. Two authorised consumers.
+-- Two authorised consumers plus the owner.
 SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M1_SCORING_INPUT;
-SELECT COUNT(*) AS GRANT_ROWS,
-       COUNT_IF("grantee_name" NOT IN ('R_BI_ANALYST', 'R_AUDITOR', 'R_DEV_I2')) AS UNEXPECTED_GRANTS,
-       LISTAGG("grantee_name" || ':' || "privilege", ', ')
-         WITHIN GROUP (ORDER BY "grantee_name" || ':' || "privilege") AS GRANTS
-FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
--- Expect UNEXPECTED_GRANTS = 0: the consumer role with the read privilege and the owner with ownership, R_DEV_I2:SELECT
+WITH actual AS (
+    SELECT "grantee_name" AS g, "privilege" AS p, "grant_option"::BOOLEAN AS d
+    FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+), expected AS (
+    SELECT column1 AS g, column2 AS p, column3::BOOLEAN AS d
+    FROM VALUES ('R_BI_ANALYST','OWNERSHIP',FALSE), ('R_AUDITOR','SELECT',FALSE), ('R_DEV_I2','SELECT',FALSE)
+), unexpected AS (
+    SELECT g, p FROM actual EXCEPT SELECT g, p FROM expected
+), missing AS (
+    SELECT g, p FROM expected EXCEPT SELECT g, p FROM actual
+), duplicated AS (
+    SELECT g, p FROM actual GROUP BY g, p HAVING COUNT(*) > 1
+)
+SELECT (SELECT COUNT(*) FROM unexpected)  AS UNEXPECTED_PAIRS,
+       (SELECT COUNT(*) FROM missing)     AS MISSING_PAIRS,
+       (SELECT COUNT(*) FROM duplicated)  AS DUPLICATE_PAIRS,
+       (SELECT COUNT(*) FROM actual WHERE d) AS DELEGATIONS,
+       (SELECT LISTAGG(g || ':' || p, ', ') WITHIN GROUP (ORDER BY g || ':' || p)
+          FROM actual) AS ACTUAL_PAIRS;
+-- Expect all four counters at 0 and ACTUAL_PAIRS equal to the expected set.
+
+-- Two authorised consumers plus the owner.
 SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M1_FROZEN_COEFFICIENTS;
-SELECT COUNT(*) AS GRANT_ROWS,
-       COUNT_IF("grantee_name" NOT IN ('R_BI_ANALYST', 'R_AUDITOR', 'R_DEV_I2')) AS UNEXPECTED_GRANTS,
-       LISTAGG("grantee_name" || ':' || "privilege", ', ')
-         WITHIN GROUP (ORDER BY "grantee_name" || ':' || "privilege") AS GRANTS
-FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
--- Expect UNEXPECTED_GRANTS = 0: the consumer role with the read privilege and the owner with ownership, R_DEV_I2:SELECT
+WITH actual AS (
+    SELECT "grantee_name" AS g, "privilege" AS p, "grant_option"::BOOLEAN AS d
+    FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+), expected AS (
+    SELECT column1 AS g, column2 AS p, column3::BOOLEAN AS d
+    FROM VALUES ('R_BI_ANALYST','OWNERSHIP',FALSE), ('R_AUDITOR','SELECT',FALSE), ('R_DEV_I2','SELECT',FALSE)
+), unexpected AS (
+    SELECT g, p FROM actual EXCEPT SELECT g, p FROM expected
+), missing AS (
+    SELECT g, p FROM expected EXCEPT SELECT g, p FROM actual
+), duplicated AS (
+    SELECT g, p FROM actual GROUP BY g, p HAVING COUNT(*) > 1
+)
+SELECT (SELECT COUNT(*) FROM unexpected)  AS UNEXPECTED_PAIRS,
+       (SELECT COUNT(*) FROM missing)     AS MISSING_PAIRS,
+       (SELECT COUNT(*) FROM duplicated)  AS DUPLICATE_PAIRS,
+       (SELECT COUNT(*) FROM actual WHERE d) AS DELEGATIONS,
+       (SELECT LISTAGG(g || ':' || p, ', ') WITHIN GROUP (ORDER BY g || ':' || p)
+          FROM actual) AS ACTUAL_PAIRS;
+-- Expect all four counters at 0 and ACTUAL_PAIRS equal to the expected set.

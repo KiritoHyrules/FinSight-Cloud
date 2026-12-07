@@ -73,27 +73,53 @@ FROM staged s
 CROSS JOIN EXAMEN_G9.DEV_I1.M1_MANIFEST m
 WHERE m.DATASET_VERSION = 'm1-liab-v1';
 
--- Expect zero rows from each audit before enabling consumption: only the owning
--- role may hold a privilege. After I2 grants SELECT to R_AUDITOR, exactly one more
--- row is expected and it must be that role.
--- V2 stays reserved: only the owner and R_AUDITOR. R_DEV_I2 must appear here,
--- so the allowed set deliberately excludes it.
+-- The allowed set deliberately omits the experimental pipeline role.
 SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_INPUT_V2;
-SELECT COUNT(*) AS GRANT_ROWS,
-       COUNT_IF("grantee_name" NOT IN ('R_BI_ANALYST', 'R_AUDITOR')) AS UNEXPECTED_GRANTS,
-       LISTAGG("grantee_name" || ':' || "privilege", ', ')
-         WITHIN GROUP (ORDER BY "grantee_name" || ':' || "privilege") AS GRANTS
-FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
--- Expect UNEXPECTED_GRANTS = 0: the consumer role with the read privilege and the owner with ownership
-SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_METADATA_V2;
-SELECT COUNT(*) AS GRANT_ROWS,
-       COUNT_IF("grantee_name" NOT IN ('R_BI_ANALYST', 'R_AUDITOR')) AS UNEXPECTED_GRANTS,
-       LISTAGG("grantee_name" || ':' || "privilege", ', ')
-         WITHIN GROUP (ORDER BY "grantee_name" || ':' || "privilege") AS GRANTS
-FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
--- Expect UNEXPECTED_GRANTS = 0: the consumer role with the read privilege and the owner with ownership
+WITH actual AS (
+    SELECT "grantee_name" AS g, "privilege" AS p, "grant_option"::BOOLEAN AS d
+    FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+), expected AS (
+    SELECT column1 AS g, column2 AS p, column3::BOOLEAN AS d
+    FROM VALUES ('R_BI_ANALYST','OWNERSHIP',FALSE), ('R_AUDITOR','SELECT',FALSE)
+), unexpected AS (
+    SELECT g, p FROM actual EXCEPT SELECT g, p FROM expected
+), missing AS (
+    SELECT g, p FROM expected EXCEPT SELECT g, p FROM actual
+), duplicated AS (
+    SELECT g, p FROM actual GROUP BY g, p HAVING COUNT(*) > 1
+)
+SELECT (SELECT COUNT(*) FROM unexpected)  AS UNEXPECTED_PAIRS,
+       (SELECT COUNT(*) FROM missing)     AS MISSING_PAIRS,
+       (SELECT COUNT(*) FROM duplicated)  AS DUPLICATE_PAIRS,
+       (SELECT COUNT(*) FROM actual WHERE d) AS DELEGATIONS,
+       (SELECT LISTAGG(g || ':' || p, ', ') WITHIN GROUP (ORDER BY g || ':' || p)
+          FROM actual) AS ACTUAL_PAIRS;
+-- Expect all four counters at 0 and ACTUAL_PAIRS equal to the expected set.
 
--- Expect zero rows outside the reserved scope. Month 12 and any other cohort are
+-- V2 stays reserved: only the owner and the reserved-audit role.
+-- The experimental pipeline role must be ABSENT here, so any accidental grant shows up as an unexpected pair.
+SHOW GRANTS ON VIEW EXAMEN_G9.DEV_I1.V_M2_SAVINGS_METADATA_V2;
+WITH actual AS (
+    SELECT "grantee_name" AS g, "privilege" AS p, "grant_option"::BOOLEAN AS d
+    FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+), expected AS (
+    SELECT column1 AS g, column2 AS p, column3::BOOLEAN AS d
+    FROM VALUES ('R_BI_ANALYST','OWNERSHIP',FALSE), ('R_AUDITOR','SELECT',FALSE)
+), unexpected AS (
+    SELECT g, p FROM actual EXCEPT SELECT g, p FROM expected
+), missing AS (
+    SELECT g, p FROM expected EXCEPT SELECT g, p FROM actual
+), duplicated AS (
+    SELECT g, p FROM actual GROUP BY g, p HAVING COUNT(*) > 1
+)
+SELECT (SELECT COUNT(*) FROM unexpected)  AS UNEXPECTED_PAIRS,
+       (SELECT COUNT(*) FROM missing)     AS MISSING_PAIRS,
+       (SELECT COUNT(*) FROM duplicated)  AS DUPLICATE_PAIRS,
+       (SELECT COUNT(*) FROM actual WHERE d) AS DELEGATIONS,
+       (SELECT LISTAGG(g || ':' || p, ', ') WITHIN GROUP (ORDER BY g || ':' || p)
+          FROM actual) AS ACTUAL_PAIRS;
+-- Expect all four counters at 0 and ACTUAL_PAIRS equal to the expected set.
+
 -- violations, never unknowns to skip, so negation goes through COALESCE.
 SELECT COUNT(*) AS OUT_OF_SCOPE_ROWS
 FROM EXAMEN_G9.DEV_I1.V_M2_SAVINGS_INPUT_V2
