@@ -27,4 +27,4 @@ El runtime warehouse usa la versión de Streamlit fijada en environment.yml. Si 
 
 El primer intento con el entorno fijado informó que python==3.11 no se encontraba como paquete. Se retiró el pin de Python de environment.yml para usar la versión base del runtime warehouse. La restricción requires-python permanece en pyproject.toml.
 
-En el reintento posterior a la corrección del entorno, I2 confirmó que «Todos» muestra total 7, una fila Compartido y descarga CSV. «Reservado» muestra «Sin filas visibles para esta selección» y no ofrece descarga. Esta observación corresponde al smoke sintético; quedan pendientes el perfil completo de I3 y la lectura de una publicación de control de X0.
+I2 confirmó en dos aperturas independientes posteriores a la corrección del entorno que «Todos» muestra total 7, una fila Compartido y descarga CSV. En ambos intentos, «Reservado» mostró «Sin filas visibles para esta selección» y no ofreció descarga. Esta observación corresponde al smoke sintético; quedan pendientes el perfil completo de I3 y la lectura de una publicación de control de X0.
