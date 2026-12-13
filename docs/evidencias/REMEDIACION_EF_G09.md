@@ -75,7 +75,7 @@ No se sustituyen fechas desconocidas por `CURRENT_TIMESTAMP`, fecha de descarga,
 - **Documento efectivamente evaluado:** `INFORME_FINAL_G9.docx` recibido del coordinador; se conserva como original privado (hash en el expediente) y se usa para sincronizar el Markdown del repo. Se incorporaron al Markdown §1.5, el párrafo de asignación inestable de M2, la tabla de etapas con entorno/identidad y el anexo de evidencia visual. No se reemplaza silenciosamente el DOCX.
 - **Acceso del evaluador:** **BLOCKED** hasta contar con la identidad real autorizada y una sesión distinta de la del propietario. No se simula acceso con otro rol. El repositorio público y el expediente privado están disponibles.
 - **Informes individuales PC3/PC4:** se recibieron los informes grupales y el informe final del examen; los informes individuales por integrante no fueron provistos. Se registran como brecha del expediente.
-- El PR de remediación queda sujeto a revisión de I1; no se hace auto-merge ni push directo a `main`.
+- **PR de remediación:** https://github.com/KiritoHyrules/FinSight-Cloud/pull/41 (rama `fix/ef-g09-remediacion-docente`, base `main`). Queda sujeto a revisión de I1; no se hace auto-merge ni push directo a `main`.
 
 ## 7. Reproducción y límites
 
