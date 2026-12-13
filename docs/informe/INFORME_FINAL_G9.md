@@ -42,6 +42,9 @@ La solución parte de los entregables de PC3 (fuentes, ETL/ELT, modelo dimension
 | Tablero PC3 | Se reemplaza por la app `app/finsight_dashboard.py` sobre la capa publicada | `app/DASHBOARD_F5_A3.md` |
 | Perfiles de acceso PC4 | Se extienden a las salidas analíticas con ámbitos `full` y `segment` | `docs/handoff/M1_scoring_handoff.md`; verificadores en `sql/m2/20_verify_savings_interface.sql` |
 | Prueba reservada | Se mantiene separada hasta congelar protocolo | `docs/informe/03_comparacion_m1.md`; `sql/m1/41_freeze.sql` |
+| Entrega PC3 y manifiesto | Se identifica la entrega PC3 del 2026-11-29 (paquete de reproducibilidad SHA-256 `9A3AAC5D…`; `B_C3` intento `L3` en estado `PUBLISHED`) y se verifican 18/18 hashes del manifiesto. No hay commit ni tag Git en las fuentes recibidas. | `evidencia/PC3_baseline/MANIFEST.md`; `P8_current_publication_b_c3.csv`; `P8_summary.json`; `baseline/README.md` |
+
+La versión exacta de PC3 se acredita por el paquete de entrega, su manifiesto y la marca de publicación de `B_C3`, no por un SHA de Git: un hash de archivo no es un commit. La lectura directa de `PC3_G9`/`PC3_E` sigue sin estar disponible para `R_DEV_I2`; por eso B1 mantiene `PARTIAL` en ese punto aunque el paquete quede verificado. El paquete de handoff PC4 también se verificó íntegro (146/146 hashes).
 
 ### 1.2 Los seis KPI descriptivos vigentes
 
@@ -74,6 +77,33 @@ F1 exige conciliar dos KPI entre cálculo independiente, SQL y tablero, y reprod
 ### 1.4 La decisión que estructura el resto
 
 Se decidió **no reajustar** contra la prueba reservada y **no promover** un modelo que pierde contra su referencia. Esa decisión, tomada antes de abrir TEST, es la que da valor metodológico al resultado negativo de M1.
+
+### 1.5 Dos cadenas completas de trazabilidad
+
+El enunciado exige dos cadenas desde la fuente y su versión hasta el KPI o la predicción y la acción esperada. Son dos cadenas **distintas** y no comparten población.
+
+**Cadena A — descriptiva (PC3/PC4 → KPI → acción).**
+
+| Eslabón | Artefacto y versión |
+|---|---|
+| Fuente | Hechos de ahorro y digital de PC3/PC4 en `PC4_G9_R20261206T160021.ANALYTICS`; entrega PC3 del 2026-11-29 (paquete de reproducibilidad SHA-256 `9A3AAC5D…`; sin commit/tag Git en las fuentes) |
+| Cortes | `B_C3` de PC3 (intento `L3`, `PUBLISHED`, 2026-11-22 22:17:17.320000, zona no declarada en el CSV); `C1` histórico y `C2` corregido de PC4, identificados en SQL por `CUT_ID` y en el tablero por el selector «Corte BI» |
+| Capa analítica | `V_PC4_KPI_CORTE_ACL` con ámbito gobernado U+V y `period_1` |
+| KPI | Los seis KPI de §1.2, conciliados a 2.93e-9 |
+| Acción | Revisión diagnóstica del comportamiento del ahorro, registrada en B6 |
+
+**Cadena B — predictiva (fuente → modelo → publicación → acción).**
+
+| Eslabón | Artefacto y versión |
+|---|---|
+| Fuente | `liabilities.csv`, Kaggle `jcrb22/data-banco-bbva` v1 (ODbL 1.0) |
+| Ingesta | Manifiesto `m1-liab-v1`, SHA-256 `81070218…`, 8 876 560 filas en `M1_STG_SAVINGS` |
+| Modelo | M1 congelado `m1-ols-m1-liab-v1-3d53685af1f9-m1-fit-2`, `config_hash 3d53685a…` |
+| Publicación | `EXPERIMENTAL_ORDINAL`, 86 516 resultados, `publication_id 75cb6f85…` |
+| Consumo | `V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL` → tablero, sección «Publicaciones experimentales» |
+| Acción | Decisión de C1 en B6, con M1 como experimental y la persistencia como referencia |
+
+**Período y segmento de control.** El enunciado pide verificar un período o segmento de control. Lo acreditado es: **control de segmento** por la comparación entre el perfil restringido (U) y el completo (U+V), que excluye V en pantalla, detalle y exportación (F6); y **control de período** por el desglose de los meses 11 y 12 dentro de `period_1` (figuras 5 y 6). **No** hay un período de control independiente del corte acreditado, y no se declara.
 
 ---
 
@@ -188,11 +218,22 @@ Cobertura de la reservada: **96.708855 %** (2 941 ventanas incompletas excluidas
 
 **Perfiles de segmento — qué está acreditado**. Lo único persistido en los artefactos es la **participación** de cada segmento (34.92 / 31.96 / 33.12 % en VALIDATION y 35.62 / 33.14 / 31.23 % en la reservada) junto con la separación η². Los perfiles cuantitativos por segmento —media de nivel, cambio y rango dentro de cada tramo— los calcula el SQL reservado (`models/m2/frozen_test_v2.sql`, CTE `profiles`) pero **no quedaron persistidos** en ningún artefacto ni en la evidencia integrada. Por eso **no se reportan**: inventarlos sería reconstruir un resultado que no está acreditado.
 
+**Ejemplo de asignación inestable — no acreditado**. El enunciado pide dos ejemplos de error o asignación inestable. M1 aporta sus dos errores (§3.1). Para M2 **no hay un ejemplo por entidad persistido**: los artefactos solo guardan participaciones por segmento. Lo observable es el desplazamiento de participaciones entre cohortes al mismo mes relativo —`INDEX_LOW` 34.92 % → 35.62 % y `INDEX_HIGH` 33.12 % → 31.23 %—, que mide estabilidad descriptiva entre cohortes y **no** una reasignación individual. Se declara como brecha.
+
 **Estabilidad: dos cosas distintas**. La comparación entre cohortes 7 y 9 al mismo mes relativo muestra que la separación se mantiene (0.286669 → 0.285327) y que las participaciones cambian de orden entre LOW y HIGH. Eso es **estabilidad descriptiva entre cohortes**, no estabilidad temporal posterior: no hay ventana posterior a la reservada ni etiquetas maduras que permitan medirla.
 
 ### 3.3 Qué no se comparó
 
 No se comparó M1 contra M2: son tareas distintas con poblaciones y horizontes distintos. La rúbrica pide cada modelo contra su referencia, y eso es lo que se hizo.
+
+**Ventanas y cronología (R3).** La comparación equivalente se sostiene dentro del régimen ordinal, no de un calendario acreditado:
+
+- **Instantes con fecha verificada:** 1 (C1 del caso PC4). **Ventanas calendáricas reales para el dataset:** 0. **Etiquetas con `mature_at` verificado:** 0.
+- **TRAIN** usa cohortes 1–5, meses 1–11; **VALIDATION** cohorte 7, `m11→m12`; **TEST** cohorte 9, `m11→m12` para M1. La distancia ordinal `+1` descansa en que los vintages sean mensuales consecutivos: es una inferencia, no una fecha.
+- **M1 vs persistencia** se comparan sobre la misma lista elegible y ventana; **M2 vs `SIGN_REFERENCE`** sobre la misma población y ventana. **M1 no se compara con M2.**
+- El TEST original (cohorte 9) ya fue observado; no se recorta, no se reutiliza como ciego y no existe una ventana reservada nueva. Un split aleatorio, fechas artificiales o una asignación `1..9` no resolverían la insuficiencia.
+- **Qué faltaría para cerrar C2.4/C3.3:** tres ventanas reales con cutoff y no solapamiento indebido, etiquetas maduras al cutoff, una ventana posterior realmente no consultada y autorización explícita de I1. Sin eso, la decisión es **PARTIAL** con la limitación documentada; no se reentrena ni se abre otra prueba en este trabajo.
+- **Valores históricos de control (no metas de mejora):** M1 MAE TEST 0.335440 vs persistencia 0.311903 (88 047); M2 η² 0.285327 vs 0.086912 (86 420 de 89 361).
 
 ---
 
@@ -272,7 +313,7 @@ A1 mide tres señales: **frescura** de la publicación vigente (umbral 1440 min)
 
 A2/F7 se demostró con un caso controlado de 1500 min contra el umbral de 1440: la alerta se persistió y el tablero la muestra con acción y responsable.
 
-**Limitaciones de A1**: la recomposición de `payload_hash` no se ejecutó (guarda parcial) y la zona original de `published_at` no está consignada, porque el procedimiento asigna `CURRENT_TIMESTAMP()` a una columna `TIMESTAMP_NTZ` sin fijar la zona de sesión. Normalizar el instante de comparación no acredita el valor almacenado.
+**Auditoría R4 (2026-12-12)**: la recomposición de `payload_hash` cubrió 170 736 filas con 0 mismatches y control negativo PASS (QID `01c9091f…`). La zona de `published_at` se acreditó como sesión de Los Ángeles: la marca del 07/12 08:24:38.466 `TIMESTAMP_NTZ` acumula 7 944 min al 12/12 (u 8 424 min si se interpretara UTC), por encima de 1 440 min. La frescura actual es una violación real y exige la acción de I2. Queda pendiente que la guarda de hash se aplique **antes** de promover: el procedimiento copia la huella del candidato. Cobertura verificada: M1 86 516/86 516 = 100 %; M2 84 220/88 113 = 95.5818 % y 84 220/84 220 = 100 % sobre elegibles (QID `01c90920…`, `01c90921…`).
 
 ---
 
@@ -288,7 +329,7 @@ A2/F7 se demostró con un caso controlado de 1500 min contra el umbral de 1440: 
 | F4 · Inferencia y reenvío | **Acreditada** | `IDEMPOTENT_NOOP` sobre publicaciones reales; `O2_aceptacion_I2.md` §7 |
 | F5 · Fallo y recuperación | **Acreditada** | Restauración gobernada, bloqueo y aceptación visual 11→10→11 |
 | F6 · Seguridad | **Acreditada** | Dos sesiones reales U+V y U; V excluido en pantalla, detalle y exportación |
-| F7 · Monitoreo | **Acreditada con A1 parcial** | Alerta 1500/1440 mostrada; guardas de A1 parciales |
+| F7 · Monitoreo | **Acreditada con A1 parcial** | Alerta 1500/1440 mostrada; hash 170 736/0 mismatches y reloj auditado; guarda previa a la promoción pendiente |
 | F8 · Uso decisional | **Acreditada** | Dos decisiones B6 con CSV coincidente y trazabilidad numérica |
 | F9 · Ejecución integral cloud | **Acreditada** | `run_id` único enlaza candidato, publicado, auditoría y vista |
 
@@ -298,17 +339,17 @@ A2/F7 se demostró con un caso controlado de 1500 min contra el umbral de 1440: 
 - **B2 Disponibilidad temporal**: `docs/matrices/B2_disponibilidad_temporal.csv`.
 - **B3 Comparación de modelos**: `docs/matrices/B3_comparacion_modelos.csv` (12 filas de M1 y **4 de M2**).
 - **B4 Publicación**: `docs/matrices/B4_publicacion.csv` (12 filas).
-- **B5 Aceptación**: `docs/matrices/B5_aceptacion.csv` (13 filas). Cubre las nueve pruebas F1–F9: F2 queda `PARTIAL`, F7 con A1 parcial y el resto acreditadas; conserva las filas históricas e intentos reales, incluida la aceptación previa de F8 sobre `210a05f`.
+- **B5 Aceptación**: `docs/matrices/B5_aceptacion.csv` (14 filas). Cubre las nueve pruebas F1–F9: F2 queda `PARTIAL`, F7 con A1 parcial y el resto acreditadas; conserva las filas históricas e intentos reales, incluida la aceptación previa de F8 sobre `210a05f` y la auditoría R4 del 2026-12-12.
 - **B6 Decisión**: `docs/matrices/B6_decision.csv` (4 filas: 2 vigentes y 2 históricas).
-- **B7 Trazabilidad cloud**: `docs/matrices/B7_trazabilidad_cloud.csv` (10 filas).
+- **B7 Trazabilidad cloud**: `docs/matrices/B7_trazabilidad_cloud.csv` (11 filas).
 - **Rúbrica de 20 indicadores**: `docs/matrices/rubrica_20.csv`.
 - **Checklist A**: `docs/CHECKLIST_A.md`.
 
 ### 5.3 Limitaciones definitivas
 
 1. **F2 parcialmente acreditada.** Hay caso testigo y un único instante PIT; no hay tres ventanas cronológicas ni disponibilidad histórica probada. Impacto: la separación temporal se sostiene en cohortes, no en calendario.
-2. **Recomposición de `payload_hash` no ejecutada.** Impacto: la integridad se acredita por conteos y unicidad, no por recálculo del hash de cada fila publicada.
-3. **Zona original de `published_at` no consignada.** Impacto: la frescura se mide, pero su exactitud absoluta depende de una zona no probada. El tablero lo declara.
+2. **Recomposición de `payload_hash` verificada el 2026-12-12** (170 736 filas, 0 mismatches, control negativo PASS). Impacto residual: la guarda no se aplica antes de promover; el procedimiento copia la huella del candidato y la verificación es posterior.
+3. **Zona de `published_at` auditada** (sesión de Los Ángeles, UTC−8). Impacto: la publicación del 07/12 supera 1 440 min al 12/12 (7 944 min bajo la interpretación soportada), por lo que la frescura actual es una violación real; no se refresca el timestamp.
 4. **M1 no supera a la persistencia.** Impacto: no debe usarse para decisión operativa; se conserva como referencia negativa reproducible.
 5. **M2 es experimental y descriptivo.** Impacto: describe agrupamientos del comportamiento reciente; no predice un resultado futuro ni acredita seguimiento individual.
 6. **Sin equivalencia poblacional acreditada** entre los KPI descriptivos (6 claves en `period_1`) y los modelos ordinales (cohorte 7). Impacto: los valores del tablero no se suman ni se comparan entre sí.
@@ -326,14 +367,14 @@ El resultado más valioso no es un modelo ganador: es que el proyecto **puede de
 
 Contrastado con las evidencias integradas. «Acreditada» significa que existe ejecución remota con identificador y artefacto; «parcial» que solo hay parte de la cadena.
 
-| Etapa obligatoria | Servicio y recurso | Identificador (prefijo) | Estado | Evidencia |
-|---|---|---|---|---|
-| 1. Ingesta y almacenamiento | Snowflake `EXAMEN_G9.DEV_I1`, `WH_PC4` | `01c8e7f8…` | **Acreditada**: 8 876 560 filas, manifiesto y gate-2 en 0 fallas | `docs/matrices/B2_disponibilidad_temporal.csv`; `sql/m1/10_ingest.sql` |
-| 2. ETL/ELT y capa analítica | Snowflake | `01c8e7fc…` | **Acreditada**: dataset construido y gate-2; capa analítica en `V_PC4_KPI_CORTE_ACL` | `sql/m1/20_dataset.sql`, `sql/m1/30_gate.sql`; `baseline/README.md` |
-| 3. Datos para modelado | Snowflake | — | **Parcial**: particiones y madurez declaradas; F2 sin protocolo completo | Informe §2.3–2.4; `B2` |
-| 4. Entrenamiento y evaluación | Snowflake | `01c8e7fd…`, `01c8e7fe…`, `FIN-M2-RESERVED-V2-I3-` | **Acreditada**: M1 congelado y una reservada; M2 congelado y reservada única | `docs/informe/03_comparacion_m1.md` y `03_comparacion_m2.md`; `B3` |
-| 5. Inferencia y publicación | Snowflake `DEV_I2` | `01c8ea1d…` | **Acreditada**: 170 736 filas, `IDEMPOTENT_NOOP`, bloqueo y restauración | `docs/evidencias/O2_aceptacion_I2.md` §7; `B4`, `B7` |
-| 6. Tablero, pruebas y entrega | Snowflake / Snowsight | `FIN-I3-U2-LIVE-` | **Parcial**: tablero y F1/F5/F6/F7/F8 aceptados; entrega y acceso del evaluador pendientes | `B5`; `app/DASHBOARD_F5_A3.md`; §8 |
+| Etapa obligatoria | Servicio y recurso | Entorno | Identidad ejecutora | Identificador (prefijo) | Estado | Evidencia |
+|---|---|---|---|---|---|---|
+| 1. Ingesta y almacenamiento | Snowflake `EXAMEN_G9.DEV_I1`, `WH_PC4` | `DEV_I1` | rol de I1 | `01c8e7f8…` | **Acreditada**: 8 876 560 filas, manifiesto y gate-2 en 0 fallas | `docs/matrices/B2_disponibilidad_temporal.csv`; `sql/m1/10_ingest.sql` |
+| 2. ETL/ELT y capa analítica | Snowflake | `DEV_I1` y capa PC4 | rol de I1 | `01c8e7fc…` | **Acreditada**: dataset construido y gate-2; capa analítica en `V_PC4_KPI_CORTE_ACL` | `sql/m1/20_dataset.sql`, `sql/m1/30_gate.sql`; `baseline/README.md` |
+| 3. Datos para modelado | Snowflake | `DEV_I1` | rol de I1 | — | **Parcial**: particiones y madurez declaradas; F2 sin protocolo completo | Informe §2.3–2.4; `B2` |
+| 4. Entrenamiento y evaluación | Snowflake | `DEV_I1` | rol de I1 (M1) y `R_AUDITOR` (M2) | `01c8e7fd…`, `01c8e7fe…`, `FIN-M2-RESERVED-V2-I3-` | **Acreditada**: M1 congelado y una reservada; M2 congelado y reservada única | `docs/informe/03_comparacion_m1.md` y `03_comparacion_m2.md`; `B3` |
+| 5. Inferencia y publicación | Snowflake `DEV_I2` | `DEV_I2` | rol de I2 | `01c8ea1d…` | **Acreditada**: 170 736 filas, `IDEMPOTENT_NOOP`, bloqueo y restauración | `docs/evidencias/O2_aceptacion_I2.md` §7; `B4`, `B7` |
+| 6. Tablero, pruebas y entrega | Snowflake / Snowsight | `DEV_I3` | propietario de la app y `R_AUDITOR` | `FIN-I3-U2-LIVE-` | **Parcial**: tablero y F1/F5/F6/F7/F8 aceptados; entrega y acceso del evaluador pendientes | `B5`; `app/DASHBOARD_F5_A3.md`; §8 |
 
 ## 7. Anexo — Figuras
 
@@ -353,10 +394,10 @@ Las capturas originales son evidencia privada de la dirección y **no** se publi
 | Datos de portada | Los tres | Nombres completos, códigos UNI, sección, título definitivo y fecha |
 | Enlaces finales | I1/I2 | Repositorio, informe alojado y demostración, con permisos verificables |
 | Acceso del evaluador | I3 | Identidad habilitada y comprobación efectiva; vigencia al 14/12 |
-| Exportación | I1 | PDF/Word del informe y alojamiento en el servicio autorizado |
-| Evidencias visuales | I3 | Capturas sanitizadas o referencia a la evidencia restringida; el inventario de figuras ya está preparado en §7 |
-| Exportación DOCX | I1 | Generada fuera del repositorio con los dos diagramas renderizados como figuras reales; se regenera al incorporar portada y capturas |
-| Exportación PDF | — | **Excluida por indicación de dirección**; el informe queda listo para ese paso cuando se autorice |
+| Exportación | I1 | DOCX efectivamente entregado recibido y conservado como versión evaluada; alojamiento y enlaces finales pendientes |
+| Evidencias visuales | I3 | Capturas sanitizadas o referencia a la evidencia restringida; el inventario de figuras está en §7 y §10 |
+| Exportación DOCX | I1 | `INFORME_FINAL_G9.docx` recibido; se usa para sincronizar este Markdown y no se reemplaza silenciosamente |
+| Exportación PDF | — | No se recibió PDF en esta sesión; si se requiere, exportar desde el DOCX y verificar visualmente antes de publicar |
 
 **Z1 no se declara terminado** mientras estos seis puntos dependan de terceros o de datos administrativos.
 
@@ -371,7 +412,7 @@ Fuente: `docs/matrices/B1_continuidad.csv` (archivo canónico; esta tabla es su 
 | entregable | version | corte | cambio_examen | criterio | resultado | evidencia_autorizada |
 |---|---|---|---|---|---|---|
 | Inventario y puntero de cortes PC4 | PC4 subsanada R20261206T160021 | C0/C1/C2 (vigente C2) | Solo lectura; sin promoción | Secuencia y publicación de cortes; puntero vigente | Verificado | sql/continuidad/01_inventario_cortes.sql; baseline/README.md; evidencia privada |
-| Referencia PC3 (B_C3) | PC3 versión exacta pendiente | B_C3 | Sin promoción | Contraste B_C3->C0 vía C0_MANIFEST y conteos | PARTIAL (PC3 no visible para R_DEV_I2) | baseline/README.md; evidencia privada |
+| Referencia PC3 (B_C3) | PC3 G9 entrega 2026-11-29 (paquete reproducibilidad SHA-256 9A3AAC5D…; sin commit/tag Git en las fuentes recibidas) | B_C3 | Sin promoción | Contraste B_C3->C0 vía C0_MANIFEST; manifiesto PC3 verificado 18/18 hashes | Verificado el paquete; PARTIAL la lectura directa (PC3_G9/PC3_E no visibles para R_DEV_I2) | evidencia/PC3_baseline/MANIFEST.md; P8_current_publication_b_c3.csv; P8_summary.json; informes PC3/PC4 en expediente privado; baseline/README.md |
 | Oráculo KPI corte C2 | V_PC4_KPI_CORTE | C2 | Cálculo SQL independiente K01-K06 | Conciliación con tolerancia flotante y control de grano | Verificado | sql/continuidad/02_oraculo_kpi_c2.sql; QID en registro privado |
 | Regresión PIT V1->V2 | V_PC4_PIT_EXAMEN vs V_PC4_PIT_EXAMEN_V2 | C1 predictores / C2 etiqueta | Reemplazo de vista histórica por V2 | V1 3591 filas/495 clientes; V2 495 filas; 20 targets distintos; V1 sobrecuenta | Verificado | sql/continuidad/03_regresion_pit_v1_v2.sql; baseline/README.md |
 | Vista histórica y contrato PC4 | v2 | C1 predictores / C2 etiqueta | Sin promoción de SQL ni YAML | Verificar disponibilidad temporal y separación de etiquetas | Pendiente de verificación cloud | baseline/README.md; evidencia privada |
@@ -379,45 +420,46 @@ Fuente: `docs/matrices/B1_continuidad.csv` (archivo canónico; esta tabla es su 
 | Puente explicativo C0->C1->C2 | V_PC4_PUENTE_EXPLICATIVO | C0-C2 | Sin promoción | Deltas de ingesta y revisión histórica | Verificado | sql/continuidad/04_puente_explicativo.sql; evidencia privada |
 | Publicación real M1+M2 V1 en EXPERIMENTAL_ORDINAL | m1-liab-v1; m2-savings-ordinal-v1 | Cohorte 7 / mes 11 | Sin tocar V2 ni period_9; coexistencia por model_task | Versionado y puntero por tarea; 170 736 filas publicadas | Verificado | docs/evidencias/O2_aceptacion_I2.md §7; sql/publicacion/10_publicacion_real_experimental_m1_m2.sql |
 | Reconciliación de publication_id de X0 | RUN-X0-CONTROL-I3-20261207 (vigente) y RUN-X0-M1-T1-20261206 (inicial v0.1) | CONTROL | Reemisión por O2_RESET_CONTROL_X0; no confundir con predicción real | Un único publication_id vigente por run_id; IDs previos documentados y supersedidos | Reconciliado | docs/evidencias/O2_aceptacion_I2.md §8; .private/o2/RESUMEN_QIDS.md |
-| Guardas de integridad de publicación | m1-liab-v1; m2-savings-ordinal-v1 | Cohorte 7 / mes 11 | Sin tocar V2 ni period_9 | Duplicados, nulos y conciliación; recomposición de payload_hash pendiente | PARTIAL (payload_hash no recompuesto) | docs/evidencias/A1_A2_monitoreo_I2.md §Guardas de integridad; docs/evidencias/O2_aceptacion_I2.md §7 |
+| Guardas de integridad de publicación | m1-liab-v1; m2-savings-ordinal-v1 | Cohorte 7 / mes 11 | Sin tocar V2 ni period_9 | Duplicados, nulos y conciliación; recomposición canónica de payload_hash (CANDIDATE/EXPERIMENTAL) | Verificado: 170736 filas, 0 mismatches, 0 nulos, 2 publicaciones, control negativo detecta cambio; guarda previa a promoción no acreditada | sql/publicacion/11_auditoria_payload_hash_ordinal.sql; QID 01c9091f…; docs/evidencias/A1_A2_monitoreo_I2.md §Revalidación 2026-12-12 |
 
 ### B2 · Disponibilidad temporal
 
 Fuente: `docs/matrices/B2_disponibilidad_temporal.csv` (archivo canónico; esta tabla es su traslado literal).
 
-| campo | fuente | unidad | fecha_negocio | fecha_disponible | instante_prediccion | corte | regla_inclusion |
-|---|---|---|---|---|---|---|---|
-| savings_index (mes m) | liabilities.csv, KaggleHub v1 (ODbL 1.0) | entidad x cohorte x mes; saldo mensual promedio escalado 0-5 | mes m de la cohorte (ordinal month 1..12; 12 = t-0) | vintage de la cohorte (month 12); disponibilidad intra-mes NO demostrada | cierre del mes m (asumido | no acreditado) | m1-liab-v1 | month <= m; nulo excluido y contado; cero observado se conserva |
-| target_savings (mes m+1) | liabilities.csv, KaggleHub v1 | entidad x cohorte x mes | mes m+1 de la cohorte | mismo vintage de la cohorte; EXISTENCIA demostrable (m+1 <= 12); MADUREZ al instante de ajuste NO demostrable | no aplica: es etiqueta | m1-liab-v1 | solo en ajuste/evaluacion; tabla M1_LABELS separada de features |
-| period | liabilities.csv, KaggleHub v1 | cohorte | mes del listado del segmento objetivo (ordinal | sin fecha calendario) | no aplica | no aplica | m1-liab-v1 | clave de particion; nunca feature |
-| month | liabilities.csv, KaggleHub v1 | offset temporal | 1 = t-11 ... 12 = t-0 | no aplica | no aplica | m1-liab-v1 | eje temporal intra-entidad; nunca feature |
-| ID | liabilities.csv y customers.csv, KaggleHub v1 | cliente-cohorte | no aplica | no aplica | no aplica | m1-liab-v1 | clave tecnica; distinto por cohorte; nunca feature |
-| attrition | universe_train.csv, KaggleHub v1 | cliente | evento futuro t+n (FAQ Q15) | NO demostrable desde la cohorte | no aplica | no aplica | excluida de M1; cohortes 7..9 sin etiqueta |
-| clientes sin fila de ahorro | customers.csv, KaggleHub v1 | cliente | t-0 | no aplica | no aplica | m1-liab-v1 | excluidos de la poblacion de M1: 18999 de 809579 (2.347%); ausencia, no cero |
-| atributos estaticos de customers | customers.csv, KaggleHub v1 | cliente | t-0 | no demostrable para un instante m < 12 | no aplica | no aplica | excluidos del regimen retrospectivo de M1 |
+| campo | fuente | unidad | fecha_negocio | available_at | cut_access_at | mature_at | instante_prediccion | corte | regla_inclusion | fuente_acredita |
+|---|---|---|---|---|---|---|---|---|---|---|
+| savings_index (mes m) | liabilities.csv, KaggleHub v1 (ODbL 1.0) | entidad x cohorte x mes; saldo mensual promedio escalado 0-5 | mes m de la cohorte (ordinal month 1..12; 12 = t-0) | desconocido (vintage de la cohorte, mes 12; sin fecha calendario) | desconocido (solo publicacion C0/C1/C2 del clon PC4) | no aplica (feature) | cierre del mes m (ordinal; asumido, no acreditado) | m1-liab-v1 | month <= m; nulo excluido y contado; cero observado se conserva | diccionario Kaggle; FAQ Q9/Q16; CUT_KNOWLEDGE PC4 |
+| target_savings (mes m+1) | liabilities.csv, KaggleHub v1 | entidad x cohorte x mes | mes m+1 de la cohorte | desconocido (mismo vintage; existencia demostrable m+1 <= 12) | desconocido | desconocido (existencia si; madurez al ajuste no demostrable) | no aplica: es etiqueta | m1-liab-v1 | solo en ajuste/evaluacion; tabla M1_LABELS separada de features | diccionario; FAQ Q16; S08_pit_v2.json |
+| period | liabilities.csv, KaggleHub v1 | cohorte | mes del listado del segmento objetivo (ordinal, sin fecha calendario) | no aplica | no aplica | no aplica | no aplica | m1-liab-v1 | clave de particion; nunca feature | FAQ Q9 |
+| month | liabilities.csv, KaggleHub v1 | offset temporal | 1 = t-11 ... 12 = t-0 | no aplica | no aplica | no aplica | no aplica | m1-liab-v1 | eje temporal intra-entidad; nunca feature | FAQ Q16 |
+| ID | liabilities.csv y customers.csv, KaggleHub v1 | cliente-cohorte | no aplica | no aplica | no aplica | no aplica | no aplica | m1-liab-v1 | clave tecnica; distinto por cohorte; nunca feature | FAQ Q17 |
+| attrition | universe_train.csv, KaggleHub v1 | cliente | evento futuro t+n | desconocido | no aplica | no demostrable | no aplica | no aplica | excluida de M1; cohortes 7..9 sin etiqueta | FAQ Q15 |
+| clientes sin fila de ahorro | customers.csv, KaggleHub v1 | cliente | t-0 | no aplica | no aplica | no aplica | no aplica | m1-liab-v1 | excluidos de la poblacion de M1: 18999 de 809579 (2.347%); ausencia, no cero | customers.csv; conteo PC4 |
+| atributos estaticos de customers | customers.csv, KaggleHub v1 | cliente | t-0 | desconocido para un instante m < 12 | no aplica | no aplica | no aplica | no aplica | excluidos del regimen retrospectivo de M1 | customers.csv; diccionario |
+| caso testigo PC4 · INDICE_AHORRO | PC4_G9_R20261206T160021.ANALYTICS.V_FACT_AHORRO_SELECCION | cliente x periodo x mes x producto (PRODUCT_1) | mes 11 ordinal | 2026-11-29 14:27:31.531 | 2026-11-29 14:27:31.531 | no aplica (feature) | 2026-11-29 14:27:31.531 | C0/C1/C2 | seleccion C1 = 3.1606; correccion C2 = 3.5916 no es predictor | CUT_KNOWLEDGE; consulta R2 2026-12-12; QID 01c90929… |
 
 ### B3 · Comparación de modelos
 
 Fuente: `docs/matrices/B3_comparacion_modelos.csv` (archivo canónico; esta tabla es su traslado literal).
 
-| modelo_o_referencia | ventana | poblacion | metrica | umbral | valor | segmento | n | ejecucion | decision | cobertura |
-|---|---|---|---|---|---|---|---|---|---|---|
-| M1 OLS SAVINGS_LAG0 | ORDINAL_B VALIDATION cohorte 7 m11->m12 | entidades con etiqueta madura; misma poblacion para modelo y referencia | MAE | modelo estrictamente menor que persistencia | 0.310363 | (todas) | 86194 | run 480791d8… | EXPERIMENTAL_BASELINE_PREFERRED | 1.000000 |
-| M1 persistencia lag0 | ORDINAL_B VALIDATION cohorte 7 m11->m12 | entidades con etiqueta madura; misma poblacion para modelo y referencia | MAE | referencia de comparacion | 0.284464 | (todas) | 86194 | run 480791d8… | EXPERIMENTAL_BASELINE_PREFERRED | 1.000000 |
-| M1 OLS SAVINGS_LAG0 | ORDINAL_B VALIDATION cohorte 7 m11->m12 | segmento POSITIVE_SAVINGS | MAE | modelo estrictamente menor que persistencia | 0.308819 | POSITIVE_SAVINGS | 83694 | run 480791d8… | EXPERIMENTAL_BASELINE_PREFERRED | 1.000000 |
-| M1 persistencia lag0 | ORDINAL_B VALIDATION cohorte 7 m11->m12 | segmento POSITIVE_SAVINGS | MAE | referencia de comparacion | 0.291456 | POSITIVE_SAVINGS | 83694 | run 480791d8… | EXPERIMENTAL_BASELINE_PREFERRED | 1.000000 |
-| M1 OLS SAVINGS_LAG0 | ORDINAL_B VALIDATION cohorte 7 m11->m12 | segmento ZERO_SAVINGS | MAE | modelo estrictamente menor que persistencia | 0.362053 | ZERO_SAVINGS | 2500 | run 480791d8… | EXPERIMENTAL_BASELINE_PREFERRED | 1.000000 |
-| M1 persistencia lag0 | ORDINAL_B VALIDATION cohorte 7 m11->m12 | segmento ZERO_SAVINGS | MAE | referencia de comparacion | 0.050375 | ZERO_SAVINGS | 2500 | run 480791d8… | EXPERIMENTAL_BASELINE_PREFERRED | 1.000000 |
-| M1 OLS SAVINGS_LAG0 | ORDINAL_B TEST RESERVADA cohorte 9 m11->m12 | entidades con etiqueta madura; misma poblacion para modelo y referencia | MAE | modelo estrictamente menor que persistencia | 0.335440 | (todas) | 88047 | run 39b49fbf… QID 01c8e7fe… | EXPERIMENTAL_BASELINE_PREFERRED | 0.992582 |
-| M1 persistencia lag0 | ORDINAL_B TEST RESERVADA cohorte 9 m11->m12 | entidades con etiqueta madura; misma poblacion para modelo y referencia | MAE | referencia de comparacion | 0.311903 | (todas) | 88047 | run 39b49fbf… QID 01c8e7fe… | EXPERIMENTAL_BASELINE_PREFERRED | 0.992582 |
-| M1 OLS SAVINGS_LAG0 | ORDINAL_B TEST RESERVADA cohorte 9 m11->m12 | segmento POSITIVE_SAVINGS | MAE | modelo estrictamente menor que persistencia | 0.334498 | POSITIVE_SAVINGS | 85361 | run 39b49fbf… QID 01c8e7fe… | EXPERIMENTAL_BASELINE_PREFERRED | 0.992466 |
-| M1 persistencia lag0 | ORDINAL_B TEST RESERVADA cohorte 9 m11->m12 | segmento POSITIVE_SAVINGS | MAE | referencia de comparacion | 0.320023 | POSITIVE_SAVINGS | 85361 | run 39b49fbf… QID 01c8e7fe… | EXPERIMENTAL_BASELINE_PREFERRED | 0.992466 |
-| M1 OLS SAVINGS_LAG0 | ORDINAL_B TEST RESERVADA cohorte 9 m11->m12 | segmento ZERO_SAVINGS | MAE | modelo estrictamente menor que persistencia | 0.365371 | ZERO_SAVINGS | 2686 | run 39b49fbf… QID 01c8e7fe… | EXPERIMENTAL_BASELINE_PREFERRED | 0.996291 |
-| M1 persistencia lag0 | ORDINAL_B TEST RESERVADA cohorte 9 m11->m12 | segmento ZERO_SAVINGS | MAE | referencia de comparacion | 0.053834 | ZERO_SAVINGS | 2686 | run 39b49fbf… QID 01c8e7fe… | EXPERIMENTAL_BASELINE_PREFERRED | 0.996291 |
-| M2 COMPOSITE (candidato) | VALIDATION cohorte 7, m=11 (ventana 9-11) | Entidades con m-2..m observados | Separación (eta², escala de entrenamiento) | Mayor que referencia y 3 segmentos >=5% | 0.286669 | INDEX_LOW 34.9%; INDEX_MID 32.0%; INDEX_HIGH 33.1% | 84220 | Snowflake WH_PC4, R_AUDITOR; QID pendiente | Seleccionado (EXPERIMENTAL) | 95.58% (84220/88113) |
-| M2 SIGN_REFERENCE (referencia) | VALIDATION cohorte 7, m=11 (ventana 9-11) | Entidades con m-2..m observados | Separación (eta², escala de entrenamiento) | — | 0.088372 | POSITIVE_SAVINGS 97.0%; ZERO_SAVINGS 2.9% | 84220 | Snowflake WH_PC4, R_AUDITOR; QID pendiente | Referencia conservada | 95.58% (84220/88113) |
-| M2 COMPOSITE (candidato) | RESERVED_FINAL_EVALUATION cohorte 9, m=11 (ventana 9-11) | Entidades con 3 meses consecutivos observados | Separación (eta², escala congelada) | Mayor que referencia y 3 segmentos >=5% | 0.285327 | INDEX_LOW 35.6249%; INDEX_MID 33.1439%; INDEX_HIGH 31.2312% | 86420 | Snowflake WH_PC4, R_AUDITOR; 2026-12-07 16:08:32 UTC | PASS del criterio; EXPERIMENTAL | 96.708855% (86420/89361) |
-| M2 SIGN_REFERENCE (referencia) | RESERVED_FINAL_EVALUATION cohorte 9, m=11 (ventana 9-11) | Mismas entidades elegibles del candidato | Separación (eta², escala congelada) | — | 0.086912 | POSITIVE 97.0319%; ZERO 2.9681%; NEGATIVE 0% | 86420 | Snowflake WH_PC4, R_AUDITOR; 2026-12-07 16:08:32 UTC | Referencia conservada | 96.708855% (86420/89361) |
+| modelo_o_referencia | ventana | poblacion | metrica | umbral | valor | segmento | n | ejecucion | decision | cobertura | limite_cronologico |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| M1 OLS SAVINGS_LAG0 | ORDINAL_B VALIDATION cohorte 7 m11->m12 | entidades con etiqueta madura; misma poblacion para modelo y referencia | MAE | modelo estrictamente menor que persistencia | 0.310363 | (todas) | 86194 | run 480791d8… | EXPERIMENTAL_BASELINE_PREFERRED | 1.000000 | ORDINAL_B: separacion por cohortes; sin fecha calendario ni madurez acreditada |
+| M1 persistencia lag0 | ORDINAL_B VALIDATION cohorte 7 m11->m12 | entidades con etiqueta madura; misma poblacion para modelo y referencia | MAE | referencia de comparacion | 0.284464 | (todas) | 86194 | run 480791d8… | EXPERIMENTAL_BASELINE_PREFERRED | 1.000000 | ORDINAL_B: separacion por cohortes; sin fecha calendario ni madurez acreditada |
+| M1 OLS SAVINGS_LAG0 | ORDINAL_B VALIDATION cohorte 7 m11->m12 | segmento POSITIVE_SAVINGS | MAE | modelo estrictamente menor que persistencia | 0.308819 | POSITIVE_SAVINGS | 83694 | run 480791d8… | EXPERIMENTAL_BASELINE_PREFERRED | 1.000000 | ORDINAL_B: separacion por cohortes; sin fecha calendario ni madurez acreditada |
+| M1 persistencia lag0 | ORDINAL_B VALIDATION cohorte 7 m11->m12 | segmento POSITIVE_SAVINGS | MAE | referencia de comparacion | 0.291456 | POSITIVE_SAVINGS | 83694 | run 480791d8… | EXPERIMENTAL_BASELINE_PREFERRED | 1.000000 | ORDINAL_B: separacion por cohortes; sin fecha calendario ni madurez acreditada |
+| M1 OLS SAVINGS_LAG0 | ORDINAL_B VALIDATION cohorte 7 m11->m12 | segmento ZERO_SAVINGS | MAE | modelo estrictamente menor que persistencia | 0.362053 | ZERO_SAVINGS | 2500 | run 480791d8… | EXPERIMENTAL_BASELINE_PREFERRED | 1.000000 | ORDINAL_B: separacion por cohortes; sin fecha calendario ni madurez acreditada |
+| M1 persistencia lag0 | ORDINAL_B VALIDATION cohorte 7 m11->m12 | segmento ZERO_SAVINGS | MAE | referencia de comparacion | 0.050375 | ZERO_SAVINGS | 2500 | run 480791d8… | EXPERIMENTAL_BASELINE_PREFERRED | 1.000000 | ORDINAL_B: separacion por cohortes; sin fecha calendario ni madurez acreditada |
+| M1 OLS SAVINGS_LAG0 | ORDINAL_B TEST RESERVADA cohorte 9 m11->m12 | entidades con etiqueta madura; misma poblacion para modelo y referencia | MAE | modelo estrictamente menor que persistencia | 0.335440 | (todas) | 88047 | run 39b49fbf… QID 01c8e7fe… | EXPERIMENTAL_BASELINE_PREFERRED | 0.992582 | ORDINAL_B: separacion por cohortes; sin fecha calendario ni madurez acreditada |
+| M1 persistencia lag0 | ORDINAL_B TEST RESERVADA cohorte 9 m11->m12 | entidades con etiqueta madura; misma poblacion para modelo y referencia | MAE | referencia de comparacion | 0.311903 | (todas) | 88047 | run 39b49fbf… QID 01c8e7fe… | EXPERIMENTAL_BASELINE_PREFERRED | 0.992582 | ORDINAL_B: separacion por cohortes; sin fecha calendario ni madurez acreditada |
+| M1 OLS SAVINGS_LAG0 | ORDINAL_B TEST RESERVADA cohorte 9 m11->m12 | segmento POSITIVE_SAVINGS | MAE | modelo estrictamente menor que persistencia | 0.334498 | POSITIVE_SAVINGS | 85361 | run 39b49fbf… QID 01c8e7fe… | EXPERIMENTAL_BASELINE_PREFERRED | 0.992466 | ORDINAL_B: separacion por cohortes; sin fecha calendario ni madurez acreditada |
+| M1 persistencia lag0 | ORDINAL_B TEST RESERVADA cohorte 9 m11->m12 | segmento POSITIVE_SAVINGS | MAE | referencia de comparacion | 0.320023 | POSITIVE_SAVINGS | 85361 | run 39b49fbf… QID 01c8e7fe… | EXPERIMENTAL_BASELINE_PREFERRED | 0.992466 | ORDINAL_B: separacion por cohortes; sin fecha calendario ni madurez acreditada |
+| M1 OLS SAVINGS_LAG0 | ORDINAL_B TEST RESERVADA cohorte 9 m11->m12 | segmento ZERO_SAVINGS | MAE | modelo estrictamente menor que persistencia | 0.365371 | ZERO_SAVINGS | 2686 | run 39b49fbf… QID 01c8e7fe… | EXPERIMENTAL_BASELINE_PREFERRED | 0.996291 | ORDINAL_B: separacion por cohortes; sin fecha calendario ni madurez acreditada |
+| M1 persistencia lag0 | ORDINAL_B TEST RESERVADA cohorte 9 m11->m12 | segmento ZERO_SAVINGS | MAE | referencia de comparacion | 0.053834 | ZERO_SAVINGS | 2686 | run 39b49fbf… QID 01c8e7fe… | EXPERIMENTAL_BASELINE_PREFERRED | 0.996291 | ORDINAL_B: separacion por cohortes; sin fecha calendario ni madurez acreditada |
+| M2 COMPOSITE (candidato) | VALIDATION cohorte 7, m=11 (ventana 9-11) | Entidades con m-2..m observados | Separación (eta², escala de entrenamiento) | Mayor que referencia y 3 segmentos >=5% | 0.286669 | INDEX_LOW 34.9%; INDEX_MID 32.0%; INDEX_HIGH 33.1% | 84220 | Snowflake WH_PC4, R_AUDITOR; QID pendiente | Seleccionado (EXPERIMENTAL) | 95.58% (84220/88113) | cohortes con ventana de 3 meses; asignacion descriptiva; sin fecha calendario |
+| M2 SIGN_REFERENCE (referencia) | VALIDATION cohorte 7, m=11 (ventana 9-11) | Entidades con m-2..m observados | Separación (eta², escala de entrenamiento) | — | 0.088372 | POSITIVE_SAVINGS 97.0%; ZERO_SAVINGS 2.9% | 84220 | Snowflake WH_PC4, R_AUDITOR; QID pendiente | Referencia conservada | 95.58% (84220/88113) | cohortes con ventana de 3 meses; asignacion descriptiva; sin fecha calendario |
+| M2 COMPOSITE (candidato) | RESERVED_FINAL_EVALUATION cohorte 9, m=11 (ventana 9-11) | Entidades con 3 meses consecutivos observados | Separación (eta², escala congelada) | Mayor que referencia y 3 segmentos >=5% | 0.285327 | INDEX_LOW 35.6249%; INDEX_MID 33.1439%; INDEX_HIGH 31.2312% | 86420 | Snowflake WH_PC4, R_AUDITOR; 2026-12-07 16:08:32 UTC | PASS del criterio; EXPERIMENTAL | 96.708855% (86420/89361) | cohortes con ventana de 3 meses; asignacion descriptiva; sin fecha calendario |
+| M2 SIGN_REFERENCE (referencia) | RESERVED_FINAL_EVALUATION cohorte 9, m=11 (ventana 9-11) | Mismas entidades elegibles del candidato | Separación (eta², escala congelada) | — | 0.086912 | POSITIVE 97.0319%; ZERO 2.9681%; NEGATIVE 0% | 86420 | Snowflake WH_PC4, R_AUDITOR; 2026-12-07 16:08:32 UTC | Referencia conservada | 96.708855% (86420/89361) | cohortes con ventana de 3 meses; asignacion descriptiva; sin fecha calendario |
 
 ### B4 · Publicación
 
@@ -457,6 +499,7 @@ Fuente: `docs/matrices/B5_aceptacion.csv` (archivo canónico; esta tabla es su t
 | F3 | Snowflake | EXAMEN_G9.DEV_I1 · ventanas reservadas de M1 y M2 | Artefactos congelados; cohorte 9 (M1) y cohorte 9 (M2); referencias congeladas | Reproducir las métricas de M1 y M2 y compararlas con sus referencias en la misma población | M1: 0.335440 frente a 0.311903 con cobertura 0.992582. M2: 0.285327 frente a 0.086912 con tres segmentos sobre el 5 % y 86 420 de 89 361 elegibles | PASS | Una evaluación reservada por modelo · 2026-12-07 | docs/informe/03_comparacion_m1.md; docs/informe/03_comparacion_m2.md; B3_comparacion_modelos.csv |
 | F4 | Snowflake | EXAMEN_G9.DEV_I2 · O2_SCORING_PUBLISHED y puntero | Reenvío de la misma operación de M1 y de M2 V1 | Conservar unicidad, resultado válido y corte visible sin mutar la publicación | IDEMPOTENT_NOOP en ambos reenvíos; una publicación por tarea; puntero y lock_version sin cambio | PASS | Corrida real · 2026-12-07 | docs/evidencias/O2_aceptacion_I2.md §7; B4_publicacion.csv |
 | F9 | Snowflake | Preparación, candidato, publicado, auditoría y vista | RUN-M1-REAL-EXPORD-20261207 y RUN-M2-REAL-EXPORD-20261207 | Un identificador enlaza las etapas remotas de preparación, inferencia, validación y publicación | Cada run_id enlaza las cuatro etapas con 86 516 y 84 220 filas respectivamente; un publication_id y un operation_id por tarea | PASS | Corrida real · 2026-12-07 | docs/evidencias/O2_aceptacion_I2.md §7; B7_trazabilidad_cloud.csv |
+| F7 · A1 auditoría R4 | Snowflake | EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL; interfaces DEV_I1 | Publicaciones vigentes M1/M2; payload_hash; reloj UTC vs sesión LA; cobertura independiente | Hash 0 mismatches; control negativo detecta cambio; frescura actual >1440 min con acción I2; cobertura M1 100% y M2 95.5818% (84220/88113) / 100% elegible | Hash 170736 filas, 0 mismatches; M1/M2 presentes; control negativo PASS; frescura 7944 min (>1440) bajo zona LA acreditada; cobertura y shares verificados; guarda previa a promoción no acreditada | PARTIAL | Auditoría R4 · 2026-12-12; QID 01c9091f…, 01c90920…, 01c90921… | docs/evidencias/A1_A2_monitoreo_I2.md §Revalidación 2026-12-12; sql/publicacion/11_auditoria_payload_hash_ordinal.sql; sql/publicacion/12_auditoria_reloj_publicacion.sql; sql/publicacion/13_auditoria_cobertura_a1.sql |
 
 ### B6 · Decisión
 
@@ -481,10 +524,11 @@ Fuente: `docs/matrices/B7_trazabilidad_cloud.csv` (archivo canónico; esta tabla
 | Publicación M1 EXPERIMENTAL_ORDINAL | Snowflake | EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED; V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL | R_DEV_I2 | RUN-M1-REAL-EXPORD-20261207 | 86516 candidatos | 86516 publicados; publication 75cb6f85…; lock 1 | PASS | docs/evidencias/O2_aceptacion_I2.md §7; QID 01c8ea18… |
 | Publicación M2 V1 EXPERIMENTAL_ORDINAL | Snowflake | EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED; V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL | R_DEV_I2 | RUN-M2-REAL-EXPORD-20261207 | 84220 candidatos | 84220 publicados; publication 0d08fa8b…; lock 1 | PASS | docs/evidencias/O2_aceptacion_I2.md §7; QID 01c8ea18… |
 | Validación F4/F5/F9 | Snowflake | EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED; O2_OPERATION_AUDIT; V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL | R_DEV_I2 | RUN-M1-REAL-EXPORD-20261207; RUN-M2-REAL-EXPORD-20261207 | publicaciones vigentes | IDEMPOTENT_NOOP; CANDIDATE_NOT_FOUND; RESTORE_BLOCKED; F9 86516/84220 | PASS | docs/evidencias/O2_aceptacion_I2.md §7; QID 01c8ea1d… |
-| Monitoreo A1 | Snowflake | EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL; O2_OPERATION_AUDIT | R_DEV_I2 | RUN-M1-REAL-EXPORD-20261207; RUN-M2-REAL-EXPORD-20261207 | publicacion vigente con published_at 2026-12-07T08:24:38.466 | frescura 57 min; cobertura M1 100.0000%; M2 95.5818%; shares 0.349181/0.319592/0.331228 | PARTIAL | Cobertura y deriva medidas; frescura dependiente de una zona sin consignar; payload_hash sin recomposición. docs/evidencias/A1_A2_monitoreo_I2.md; docs/monitoreo/A1_definicion.md |
+| Monitoreo A1 | Snowflake | EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL; O2_OPERATION_AUDIT | R_DEV_I2 | RUN-M1-REAL-EXPORD-20261207; RUN-M2-REAL-EXPORD-20261207 | publicacion vigente 2026-12-07 08:24:38.466 NTZ (medicion historica) | frescura 57 min en la medicion del 2026-12-07; cobertura M1 100.0000%; M2 95.5818%; shares 0.349181/0.319592/0.331228 | PARTIAL (historico 2026-12-07; ver auditoria R4 2026-12-12) | Cobertura y deriva medidas; la auditoria posterior recompone hash y audita reloj/cobertura. docs/evidencias/A1_A2_monitoreo_I2.md §Verificación real 2026-12-07 y §Revalidación 2026-12-12; docs/monitoreo/A1_definicion.md |
 | Verificación R_AUDITOR | Snowflake | EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_CONTROL; V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL | R_AUDITOR | RUN-X0-CONTROL-I3-20261207 | CONTROL vigente | CONTROL=1; OPERATIVE=0; experimental legible | PASS | evidence/X0_consumo_i3.md; docs/evidencias/O2_aceptacion_I2.md §5 |
 | Reconciliación publication_id X0 | Snowflake | EXAMEN_G9.DEV_I2.O2_SCORING_PUBLISHED; O2_PREDICTIVE_POINTER | R_DEV_I2 | RUN-X0-CONTROL-I3-20261207; RUN-X0-M1-T1-20261206 | CONTROL inicial v0.1 y resets | un publication_id vigente 14724a1a…; previos 8a5ba7fb…/5f5c1ba3…/1be659d7… supersedidos | Reconciliado | docs/evidencias/O2_aceptacion_I2.md §8; .private/o2/RESUMEN_QIDS.md |
-| Guardas de integridad de publicación | Snowflake | EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL | R_DEV_I2 | RUN-M1-REAL-EXPORD-20261207; RUN-M2-REAL-EXPORD-20261207 | m1-liab-v1; m2-savings-ordinal-v1 | 0 duplicados; 0 nulos; recomposición de payload_hash no ejecutada | PARTIAL | docs/evidencias/A1_A2_monitoreo_I2.md §Guardas de integridad |
+| Guardas de integridad de publicación | Snowflake | EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL | R_DEV_I2 | RUN-M1-REAL-EXPORD-20261207; RUN-M2-REAL-EXPORD-20261207 | m1-liab-v1; m2-savings-ordinal-v1 | 0 duplicados; 0 nulos; recomposición 170736/170736; 0 mismatches; control negativo PASS; transición PUBLISHED/EXPERIMENTAL válida | PARTIAL (verificación posterior; guarda previa no acreditada) | docs/evidencias/A1_A2_monitoreo_I2.md §Revalidación 2026-12-12; sql/publicacion/11_auditoria_payload_hash_ordinal.sql; QID 01c9091f… |
+| Auditoría A1 R4 · reloj y cobertura | Snowflake | EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL; DEV_I1.V_M1_SCORING_INPUT; V_M2_SAVINGS_METADATA_V1; V_M2_SAVINGS_INPUT_V1 | R_DEV_I2 | Auditoría 2026-12-12 | publicaciones vigentes | published_at 2026-12-07 08:24:38.466 NTZ; frescura 7944 min (>1440, zona LA); M1 86516/86516=100%; M2 84220/88113=95.5818% y 84220/84220=100%; shares 0.349181/0.319592/0.331228 | PARTIAL | guarda previa a promoción no acreditada. docs/evidencias/A1_A2_monitoreo_I2.md §Revalidación 2026-12-12; sql/publicacion/12_auditoria_reloj_publicacion.sql; sql/publicacion/13_auditoria_cobertura_a1.sql; QID 01c90920…; 01c90921… |
 
 ---
 
@@ -494,3 +538,21 @@ Fuente: `docs/matrices/B7_trazabilidad_cloud.csv` (archivo canónico; esta tabla
 - `contracts/COMMON.md` v0.1 y `contracts/ORDINAL_EXTENSION.md` (extensión ratificada).
 - `KANBAN.md`, `README.md`, `docs/evidencias/CIERRE_Z1.md`, `docs/matrices/`.
 - `sql/m1/`, `sql/m2/`, `sql/publicacion/`, `sql/continuidad/`, `models/m2/`, `app/`.
+
+---
+
+## 10. Anexo — Evidencia visual de aceptación
+
+Capturas del tablero en su sesión de aceptación, sanitizadas: se recortó la franja inferior que exponía la ruta del account. Los originales permanecen fuera del repositorio, en la zona privada autorizada. Cada figura indica qué acredita.
+
+**Figura 3.** App FinSight Cloud desplegada en Snowsight. Acredita el despliegue del tablero en la nube (etapa 6). Fuente: captura privada sanitizada, 2026-12-07.
+
+**Figura 4.** Aceptación del ámbito gobernado en C1. Seis KPI, publicaciones M1 y M2 del mes ordinal 11 y alerta de frescura 1500/1440. Acredita F1, la vista de F5, F7 y la decisión de F8 sobre C1. Fuente: captura privada sanitizada, 15:22.
+
+**Figura 5.** Exploración agregado→detalle en C1, mes 11. `PRODUCT_1` con 2 filas (suma 8.1606) y `PRODUCT_2` con 1 fila (5.0000). Acredita el descenso a mayor detalle de F1. Fuente: captura privada sanitizada, 15:24.
+
+**Figura 6.** Exploración agregado→detalle en C2, mes 12. Mismo control en el corte corregido y en el segundo mes. Acredita que la exploración no depende de un solo corte. Fuente: captura privada sanitizada, 15:32.
+
+**Figura 7.** «Predicción no disponible» con el descriptivo visible. Con el mes ordinal 10 no hay publicación compatible; los KPI descriptivos de C2 siguen visibles. Acredita la regla de disponibilidad de F5. Fuente: captura privada sanitizada, versión 210a05f.
+
+**Figura 8.** Retorno al mes 11 con los modelos originales. Al volver al mes 11 reaparecen M1 y M2 con sus valores, sin restaurar el puntero. Acredita la conservación de la salida vigente en F5. Fuente: captura privada sanitizada, versión 210a05f.

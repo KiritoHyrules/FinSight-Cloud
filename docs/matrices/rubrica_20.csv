@@ -1,21 +1,21 @@
 indicador,criterio,responsable,tarjeta_o_prueba,estado,puntaje,evidencia
-C1.1,Versiones/corte PC3-PC4-examen,I2,O1 B1,CON EVIDENCIA,,"B1 y B7 consolidados con versiones, cortes, ejecuciones y reconciliacion de X0"
+C1.1,Versiones/corte PC3-PC4-examen,I2,O1 B1,CON EVIDENCIA,,"B1 y B7 consolidados; PC3 entrega 2026-11-29 (paquete SHA 9A3AAC5D…) con manifiesto 18/18; reconciliacion de X0"
 C1.2,Dos KPI y exploración multidimensional,I3,U2 F1,CON EVIDENCIA,,F1 con dos KPI conciliados a 2.93e-9 y desglose mensual en ambos cortes
 C1.3,Corrección histórica y perfiles heredados,I3,O1/U2 F1/F6,CON EVIDENCIA,,Correccion C1/C2 conciliada y KPI gobernados; B1 y B7 con trazabilidad
 C2.1,Unidad/instante/horizonte/objetivo,I1,G1/D1/M1/M2,CON EVIDENCIA PARCIAL,,G1 v0.1 y docs/handoff/M1_scoring_handoff.md: unidad índice 0-5; horizonte P1M para M1 y ASSIGN para M2; instante ordinal; disponibilidad histórica no acreditada
-C2.2,"Datos versionados, calidad, fuentes, linaje",I1,D1 B2,CON EVIDENCIA,,B2 y manifiesto m1-liab-v1; gate-2 con 0 fallas; huella de contenido idéntica al manifiesto
+C2.2,"Datos versionados, calidad, fuentes, linaje",I1,D1 B2,CON EVIDENCIA,,B2 y manifiesto m1-liab-v1; gate-2 con 0 fallas; huella de contenido idéntica al manifiesto; inventario available_at/cut_access_at/mature_at en B2; disponibilidad histórica no acreditada
 C2.3,Inclusión/exclusión temporal,I1,D1 F2,CON EVIDENCIA PARCIAL,,F2 parcial: inventario PIT y caso testigo de correccion tardia ejecutados y documentados; el protocolo generico con cinco adaptadores no esta ligado ni corrido y no se aprueba por conteo de filas
-C2.4,Particiones temporales,I1,D1 F2/F3,CON EVIDENCIA PARCIAL,,Grilla ORDINAL_B congelada y evaluada en cloud. Conserva la limitación temporal: la separación es por cohortes y no por calendario; la disponibilidad histórica no está acreditada
+C2.4,Particiones temporales,I1,D1 F2/F3,CON EVIDENCIA PARCIAL,,Grilla ORDINAL_B congelada y evaluada en cloud; separación por cohortes y no por calendario; prueba de insuficiencia R3: 1 instante verificado; 0 ventanas calendáricas; 0 mature_at
 C3.1,M1 entrenado cloud,I1,M1,CON EVIDENCIA,,Ajuste y congelación en DEV_I1; artefacto m1-ols-m1-liab-v1-3d53685af1f9-m1-fit-2
 C3.2,M2 ajustado cloud y elección,I3,M2,CON EVIDENCIA,,"M2 ajustado y evaluado en cloud: BUILD 417208, VALIDATION 84220, reservada 86420/89361. Criterio congelado cumplido (0.285327 vs 0.086912). EXPERIMENTAL"
-C3.3,Referencias equivalentes,I1,M1/M2 F3,CON EVIDENCIA,,Referencias comparables en M1 (persistencia) y M2 (SIGN_REFERENCE) sobre la misma poblacion y ventana
+C3.3,Referencias equivalentes,I1,M1/M2 F3,CON EVIDENCIA,,Referencias comparables en M1 (persistencia) y M2 (SIGN_REFERENCE) sobre la misma poblacion y ventana; R3 mantiene la comparacion equivalente dentro del regimen ordinal y documenta el limite cronologico
 C3.4,"Métricas, cobertura, errores por segmento",I1,M1/M2 B3,CON EVIDENCIA,,"B3 con 12 filas de M1 y 4 de M2; cobertura, segmentos y errores explicados en los informes 03"
 C3.5,Decisiones de uso verificables,I3,M1/M2/U2 B6,CON EVIDENCIA,,"B6 con dos decisiones vigentes sobre cb5c889 y dos registros historicos de 210a05f, distinguibles por version del tablero; trazabilidad numerica en el informe 5"
 C4.1,"Inferencia versionada, reenvío e integral",I2,P2 F4/F9,CON EVIDENCIA PARCIAL,,"Publicacion real M1/M2, reenvio idempotente y manifiesto gobernado; F4 documentado sobre datos reales"
 C4.2,Bloqueo y recuperación,I2,P2/U2 F5,CON EVIDENCIA PARCIAL,,"Restauracion gobernada, dos versiones y conservacion de publicaciones reales; aceptacion visual F5 registrada"
 C4.3,Permisos efectivos,I3,U2 F6,CON EVIDENCIA,,"F6 con sesiones reales U+V y U: V excluido en pantalla, detalle y exportacion"
-C4.4,Monitoreo y alerta,I3,A1/A2/A3 F7,CON EVIDENCIA PARCIAL,,A1 con cobertura y deriva cumplidas y alerta mostrada; payload_hash y zona de published_at sin acreditar
+C4.4,Monitoreo y alerta,I3,A1/A2/A3 F7,CON EVIDENCIA PARCIAL,,A1 con cobertura y deriva; alerta mostrada; payload_hash recompuesto 170736/0 mismatches y zona de published_at auditada (LA; frescura actual >1440); guarda previa a promocion pendiente
 C5.1,Tablero observado y modelos diferenciados,I3,U2,CON EVIDENCIA,,"Tablero con descriptivo y modelos separados, ambitos gobernados y agregado-detalle"
 C5.2,Decisión reproducible,I3,U2 F8,CON EVIDENCIA,,"F8: dos selecciones reproducibles con KPI y modelo, CSV coincidente y decision registrada"
-C5.3,Repositorio y evidencias F1 a F9,I1,E1/E2/E3/Z1,CON EVIDENCIA PARCIAL,,"Informes 03 y 05, B3 con 16 filas y artefacto congelado; evidencia completa en zona privada"
+C5.3,Repositorio y evidencias F1 a F9,I1,E1/E2/E3/Z1,CON EVIDENCIA PARCIAL,,"Informes 03 y 05, B3 con 16 filas y artefacto congelado; REMEDIACION_EF_G09.md con siete observaciones; evidencia completa en zona privada; acceso del evaluador pendiente"
 C5.4,"Defensa, límites y condiciones",I1,"Z1, los tres",PENDIENTE,,

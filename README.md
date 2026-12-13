@@ -56,12 +56,13 @@ evidence/             Evidencia sanitizada de consumo
 - Comparación de modelos: `docs/informe/03_comparacion_m1.md` y `03_comparacion_m2.md`; matriz `docs/matrices/B3_comparacion_modelos.csv`.
 - Aceptación F1–F9: `docs/matrices/B5_aceptacion.csv`.
 - Trazabilidad cloud: `docs/matrices/B7_trazabilidad_cloud.csv` y `docs/evidencias/CIERRE_Z1.md`.
+- Remediación de las siete observaciones del profesor: `docs/evidencias/REMEDIACION_EF_G09.md`.
 - Rúbrica de 20 indicadores: `docs/matrices/rubrica_20.csv`.
 
 ## Limitaciones
 
 - **F2 parcialmente acreditada**: caso testigo y un único instante PIT; el protocolo genérico no está acreditado.
-- **`payload_hash` sin recomposición ejecutada** y **zona de `published_at` sin consignar**.
+- **A1 parcial**: `payload_hash` recompuesto (170 736 filas, 0 mismatches) y zona de `published_at` auditada (sesión de Los Ángeles); queda la guarda previa a la promoción y la publicación del 07/12 ya supera las 24 h al 12/12.
 - **M1 no supera a la persistencia**: se conserva como resultado experimental, no para uso operativo.
 - **M2 es experimental y descriptivo**: no predice un resultado futuro.
 - **Sin equivalencia poblacional** entre los KPI descriptivos y los modelos ordinales.
