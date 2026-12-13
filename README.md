@@ -2,7 +2,7 @@
 
 Solución de inteligencia de negocios y analítica predictiva en la nube sobre el caso de comportamiento de ahorro (dataset BBVA de Kaggle v1). Integra la continuidad de PC3/PC4 con dos modelos entrenados, evaluados y publicados en Snowflake, un tablero con ámbitos gobernados y monitoreo con alerta demostrada.
 
-**Estado: cierre técnico completo en `main`.** 95 pruebas automatizadas aprobadas. El informe académico consolidado es [`docs/informe/INFORME_FINAL_G9.md`](docs/informe/INFORME_FINAL_G9.md).
+**Estado: cierre técnico con límites declarados (F2 y A1 parciales).** 95 pruebas automatizadas aprobadas. El informe académico consolidado es [`docs/informe/INFORME_FINAL_G9.md`](docs/informe/INFORME_FINAL_G9.md).
 
 ## Qué se implementó
 

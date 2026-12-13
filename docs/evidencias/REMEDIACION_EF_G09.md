@@ -67,6 +67,7 @@ No se sustituyen fechas desconocidas por `CURRENT_TIMESTAMP`, fecha de descarga,
 - La recomposición usa `'CANDIDATE','EXPERIMENTAL'` porque la huella se generó al registrar el candidato y se copia al publicar; usar `'PUBLISHED'` sería semánticamente incorrecto. **Hallazgo:** el procedimiento de publicación no recompone la huella antes de promover; la auditoría es posterior. No se corrigió ni se redesplegó.
 - **Reloj:** `published_at = 2026-12-07 08:24:38.466` NTZ; sesión `America/Los_Angeles` (UTC−8), warehouse X-Small con `auto_suspend=60` y estado `SUSPENDED` al verificar. Al `2026-12-13 04:48:47.648` UTC: 8 424 min si el NTZ ya fuera UTC; **7 944 min** si es hora de pared de Los Ángeles (interpretación soportada). Ambas superan 1 440 min: la publicación del 07/12 está vencida y A1 debe alertar. El valor histórico de 57 min era una medición puntual del 2026-12-07 que asumió UTC; no es el estado actual. No se actualizó `published_at`. QID `01c90920…`.
 - **Cobertura:** M1 `86 516/86 516 = 100 %`; M2 `84 220/88 113 = 95.5818 %`; M2 `84 220/84 220 = 100 %` sobre elegibles con tres meses; participaciones `INDEX_LOW 0.349181`, `INDEX_MID 0.319592`, `INDEX_HIGH 0.331228`. No se usa el denominador de M2 para afirmar cobertura M1. QID `01c90921…` / `01c90922…`.
+- **Acceso indebido efectivo:** se conserva la evidencia previa de `R_AUDITOR` (sin `SELECT` sobre tablas internas, candidatos u operativo; `V_O2_PUBLISHED_OPERATIVE` en 0 filas). No se intentó con `R_DEV_I2`.
 - **Estado A1:** `PARTIAL`. Hash, reloj y cobertura quedan verificados; la guarda previa a la promoción no se acredita. F7 conserva el PASS histórico del caso controlado 1 500/1 440; esta auditoría no crea una alerta nueva ni reemplaza ese registro.
 
 ## 6. R5 · integración, accesos y reentrega
@@ -80,6 +81,6 @@ No se sustituyen fechas desconocidas por `CURRENT_TIMESTAMP`, fecha de descarga,
 ## 7. Reproducción y límites
 
 - Consultas de solo lectura ejecutadas con la identidad individual de I2 (`R_DEV_I2`) sobre `WH_PC4` y `EXAMEN_G9.DEV_I2`; no se escribió, no se republicó y no se modificaron PC3/PC4 ni objetos heredados.
-- El warehouse se suspendió por `auto_suspend=60`; no se aumentó tamaño ni se habilitó facturación.
+- El warehouse se suspendió por `auto_suspend=60`; no se aumentó tamaño ni se habilitó facturación. I2 confirmó saldo y vigencia del trial antes de las consultas de solo lectura.
 - QID completos, SQL exacto/hash, parámetros, contexto y salidas completas están en `.private/remediacion/`; aquí solo se publican prefijos y agregados.
 - Este documento no asigna nota ni declara aprobación del profesor. Los estados técnicos son conclusiones de evidencia, no la calificación oficial.
