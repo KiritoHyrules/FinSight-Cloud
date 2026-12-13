@@ -107,6 +107,9 @@ class DashboardScopeTest(unittest.TestCase):
         self.session.sql.return_value.collect.side_effect = [
             [kpis],
             [],
+            [{"PUBLISHED_AT": "2026-12-07 08:24:38.466", "ROW_COUNT": 170736,
+              "AGE_MIN_PST": 7991, "AGE_MIN_UTC": 8471,
+              "SESSION_TS": "2026-12-12 21:35:21 -08:00"}],
             [{"OBSERVED": 1500, "THRESHOLD": 1440, "ACTION": "Revisar publicación",
               "RESPONSIBLE": "I2", "CHECKED_AT": "2026-12-07"}],
         ]
@@ -117,8 +120,9 @@ class DashboardScopeTest(unittest.TestCase):
         self.session.sql.assert_any_call(self.app.KPI_QUERY, params=["C2", "period_1", "U", "V"])
         self.assertEqual(self.ui.info.call_count, 2)
         self.ui.info.assert_called_with("Predicción no disponible")
-        self.ui.warning.assert_called_once_with("Frescura · 1500 min observados · umbral 1440 min")
-        self.ui.write.assert_called_once_with("Revisar publicación")
+        self.ui.warning.assert_any_call("Frescura real · 7991 min observados · umbral 1440 min")
+        self.ui.warning.assert_any_call("Frescura · 1500 min observados · umbral 1440 min")
+        self.ui.write.assert_any_call("Revisar publicación")
         row = next(csv.DictReader(io.StringIO(self.ui.download_button.call_args.args[1])))
         self.assertEqual(row["cut_id"], "C2")
         self.assertEqual(row["K03"], "0.5")

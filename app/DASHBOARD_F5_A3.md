@@ -94,6 +94,16 @@ de ámbito ligados en SQL.
   confirmó la alerta persistida de 1500 frente a 1440 minutos y su acción
   con responsable I2. B5 recoge la confirmación visual del participante
   en el tablero.
+- **T2 · frescura real.** El 2026-12-13 la consulta real devolvió
+  `AGE_MIN_PST = 7 991` y `AGE_MIN_UTC = 8 471` para la publicación del
+  07/12 (`published_at = 2026-12-07 08:24:38.466`), con sesión
+  `America/Los_Angeles`; ambas lecturas superan el umbral de 1 440 min.
+  `finsight_dashboard.py` incorpora `REAL_FRESHNESS_QUERY` y
+  `show_real_freshness`, separados de la alerta controlada F7. **Estado:**
+  cálculo verificado; despliegue y verificación visual `BLOCKED` porque
+  `FINSIGHT_DASHBOARD` es propiedad de `R_AUDITOR` y `R_DEV_I2` solo tiene
+  `USAGE`. I3 debe publicar el cambio. No se modificó `published_at` ni se
+  republicó para ocultar la alerta.
 
 El diagnóstico posterior al PR #30 encontró cero ámbitos visibles para el
 rol propietario en los cortes C1/C2. El rol BI sí mostró dos claves físicas

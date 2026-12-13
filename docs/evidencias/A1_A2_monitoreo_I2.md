@@ -100,6 +100,20 @@ Por tanto, acredita **reproducibilidad y ausencia de corrupción o sesgo de asig
 publicación**, pero **no constituye una medición de deriva poblacional inter-cohorte ni de
 degradación temporal futura**: eso requerirá nuevas cohortes maduras y no se declara aquí.
 
+### Revalidación 2026-12-12 (R4, solo lectura)
+
+Contexto de la corrida: identidad individual de I2 con rol `R_DEV_I2`, warehouse `WH_PC4`, base `EXAMEN_G9`, esquema `DEV_I2`, Snowflake `10.44.101`; `SHOW PARAMETERS LIKE 'TIMEZONE' IN SESSION` devolvió `America/Los_Angeles`; `WH_PC4` estaba `SUSPENDED`, X-Small y `auto_suspend=60`. QID de contexto: `01c9091f…`.
+
+**Payload hash.** La auditoría recompuso la huella de las dos publicaciones vigentes con la semántica real de candidato (`'CANDIDATE'`, `'EXPERIMENTAL'`) y validó la transición de estado por separado. Resultado: M1 `86 516` filas, M2 `84 220`, total `170 736`; `0` nulos, `0` mismatches, `0` estados inválidos, `2` publicaciones. La guarda de tareas confirmó M1/M2 presentes y totales no nulos. El control negativo aislado (mismo fixture con `result_num` 2.5 → 2.6) produjo dos huellas distintas y detectó el cambio. No se modificó ninguna fila real. QID: `01c9091f…`.
+
+**T1 · guarda previa corregida.** El procedimiento por lote `O2_PUBLISH_PUBLICATION` ahora recompone la huella de cada candidato con `O2_CANONICAL_PAYLOAD_HASH_ORDINAL(..., 'CANDIDATE', 'EXPERIMENTAL')` antes de insertar la publicación o mover el puntero. Un hash nulo o discrepante produce `PUBLISH_BLOCKED` y `VALIDATION_BLOCKED` sin tocar la publicación ni el puntero. Se probó en un entorno aislado `O2_T1_*` dentro de `DEV_I2`: conjunto válido → `PUBLISHED` (2 filas, puntero nuevo, lock 6); hash discrepante y hash nulo → `VALIDATION_BLOCKED`, 0 filas publicadas, puntero sin cambios y auditoría `PUBLISH_BLOCKED`. Los objetos de prueba se eliminaron y las publicaciones reales M1/M2 permanecen intactas. El procedimiento se desplegó en `DEV_I2` (QID `01c90946…`, `01c90948…`, `01c9094c…`). Prueba local: `tests/test_publish_guard.py`.
+
+**Reloj de publicación.** `published_at` almacenado: `2026-12-07 08:24:38.466` (`TIMESTAMP_NTZ`). La corrida real usó `SET P_PUB_AT = CURRENT_TIMESTAMP()` y el parámetro del procedimiento es `TIMESTAMP_NTZ`, por lo que la conversión descartó el offset con la zona de sesión. La zona contemporánea es Los Ángeles (UTC−8), coherente con el historial `-08:00` y con la línea base. Edad al `2026-12-13 04:48:47.648` UTC: **8 424 min** si el NTZ ya estuviera en UTC y **7 944 min** si es hora de pared de Los Ángeles (interpretación soportada). Ambas superan **1 440 min**: la publicación del 07/12 está vencida al 12/12 y A1 debe alertar. El valor histórico de 57 min fue una medición puntual del 2026-12-07 que asumió que el NTZ era UTC; no es el estado actual. No se actualizó `published_at`. QID: `01c90920…`.
+
+**Cobertura y segmentos.** M1 publicado/elegible `86 516/86 516 = 100 %`; M2 publicado/cohorte esperada `84 220/88 113 = 95.5818 %`; M2 publicado/elegible con tres meses `84 220/84 220 = 100 %`; participaciones `INDEX_LOW 0.349181`, `INDEX_MID 0.319592`, `INDEX_HIGH 0.331228`, coincidentes con las referencias. No se usa el denominador de M2 para afirmar cobertura M1. QID: `01c90921…` y `01c90922…`.
+
+**T2 · frescura real en el tablero (2026-12-13).** La consulta real devuelve `PUBLISHED_AT = 2026-12-07 08:24:38.466`, `AGE_MIN_PST = 7 991`, `AGE_MIN_UTC = 8 471` y `SESSION_TS = 2026-12-12 21:35:21.307 −08:00`; la zona de sesión es `America/Los_Angeles` (QID `01c9094f…`). Ambas lecturas superan el umbral de 1 440 min: la publicación está vencida. `app/finsight_dashboard.py` incorpora la consulta y la sección de frescura real, separada de la alerta controlada F7, y muestra la zona histórica soportada y la lectura alternativa. La app desplegada `EXAMEN_G9.DEV_I3.FINSIGHT_DASHBOARD` es propiedad de `R_AUDITOR`; `R_DEV_I2` solo tiene `USAGE` y no accede al stage, por lo que la verificación visual queda **BLOCKED** hasta que I3 despliegue el cambio. No se actualizó `published_at` ni se republicó.
+
 ## Guardas de integridad y de acceso indebido efectivo
 
 Además de las tres señales monitoreadas, la corrida real se apoya en guardas verificadas
@@ -110,9 +124,10 @@ que no son métricas de desempeño.
 - **Unicidad de la clave lógica ordinal:** `0` duplicados en `170 736` filas.
 - **Nulos indebidos:** `0` (`entity_key`, `input_hash`, `payload_hash`, `operation_id` e
   identidad ordinal). Presencia no nula **no** acredita recomposición del hash.
-- **Recomposición de `payload_hash`: parcial / no ejecutada.** La corrida no recalculó el
-  hash canónico de una fila publicada ni lo comparó contra el almacenado; el procedimiento
-  de publicación incluye esa guarda, pero no se reejecutó aquí. No se declara cobertura total.
+- **Recomposición de `payload_hash`: verificada el 2026-12-12 para las publicaciones
+  vigentes.** `170 736` filas, `0` mismatches, `0` nulos y control negativo que detecta un
+  cambio de resultado (QID `01c9091f…`). La guarda **previa a la promoción** no está
+  acreditada: el procedimiento copia la huella del candidato y la auditoría es posterior.
 - **`prediction_at IS NULL` obligatorio** en `EXPERIMENTAL_ORDINAL`.
 - **Conciliación exacta entrada–salida:** `86 516` filas en `M1` y `84 220` en `M2 V1`.
 - **Inmutabilidad trazada:** `input_hash` y `config_hash` congelados por publicación.
@@ -167,8 +182,11 @@ El fallo queda registrado; no se reintentó ninguna publicación ni prueba F4/F5
 
 ## Estado y límites
 
-- **A1:** `PASS` sobre la corrida real M1 + M2 V1 (frescura, cobertura y deriva de
-  segmentos calculadas con denominadores independientes).
+- **A1:** `PASS` técnico en hash, reloj, cobertura y guarda previa. Hash `170 736/0`
+  mismatches; cobertura M1 `100 %`, M2 `95.5818 %` (`84 220/88 113`) y `100 %` sobre
+  elegibles; frescura actual `7 991 min` (> 1 440, breach bajo la zona de Los Ángeles);
+  guarda previa probada en aislamiento y desplegada. La visualización del T2 en el tablero
+  desplegado queda `BLOCKED` por permisos de la app (propiedad de `R_AUDITOR`).
 - **Límites de interpretación:** la frescura acreditada es la de **publicación**; la
   antigüedad real del dato de origen queda **`no disponible`** bajo el corte ordinal. La
   deriva de segmentos se mide sobre la cohorte congelada 7, así que acredita

@@ -396,3 +396,60 @@ del cliente CLI (detallados en el PR), no variantes del experimento; una sola
 cualquier característica o familia nueva debe **pre-registrarse antes** de volver a tocar
 VALIDATION; elegir el modelo mirando VALIDATION y reportarlo como si fuera a priori sería el
 mismo error que abrir la prueba dos veces.
+
+## 2.15 R2/R3 · inventario, insuficiencia y decisión metodológica
+
+### Inventario antes de ejecutar (R2a)
+
+La fuente Kaggle expone meses ordinales, no fechas calendáricas. Para cada campo usado:
+
+| Campo | Grano | Fecha de negocio | `available_at` | `cut_access_at` | `mature_at` | Instante de predicción | Fuente que acredita |
+|---|---|---|---|---|---|---|---|
+| `savings_index` (mes m) | entidad × cohorte × mes | mes ordinal m | desconocido | desconocido | no aplica (feature) | cierre del mes m (ordinal, asumido) | diccionario Kaggle; FAQ Q9/Q16; `CUT_KNOWLEDGE` PC4 |
+| `target_savings` (mes m+1) | entidad × cohorte × mes | mes ordinal m+1 | desconocido | desconocido | **desconocido** (existencia sí; madurez no) | no aplica (etiqueta) | diccionario; FAQ Q16; `S08_pit_v2.json` |
+| `period` | cohorte | mes del listado (ordinal) | no aplica | no aplica | no aplica | no aplica | FAQ Q9 |
+| `month` | 1…12 | offset intra-cohorte | no aplica | no aplica | no aplica | no aplica | FAQ Q16 |
+| `ID` | cliente-período | no aplica | no aplica | no aplica | no aplica | no aplica | FAQ Q17 |
+| `attrition` | cliente | evento futuro t+n | desconocido | no aplica | no demostrable | no aplica | FAQ Q15 |
+| atributos `customers` | cliente | t-0 | desconocido para m<12 | no aplica | no aplica | no aplica | `customers.csv`; diccionario |
+| caso testigo PC4 | cliente × período × mes × producto | mes 11 ordinal | 2026-11-29 14:27:31.531 (C1) | 2026-11-29 14:27:31.531 (C1) | no aplica (feature) | 2026-11-29 14:27:31.531 (C1) | `CUT_KNOWLEDGE`; consulta R2 2026-12-12 |
+
+No se sustituyen fechas desconocidas por `CURRENT_TIMESTAMP`, fecha de descarga, mes ordinal ni fecha de consulta. La matriz canónica actualizada es `docs/matrices/B2_disponibilidad_temporal.csv`.
+
+### Adaptadores y F2 (R2b/R2c)
+
+Los cinco adaptadores de `d1_preflight.sql` están definidos, pero no se ejecutan como prueba real: el adaptador de predicciones exige `prediction_at` no nulo y no existe una fecha de predicción acreditada para el dataset. Asignarle una fecha ordinal o de consulta sería inventar evidencia. Se conserva como diagnóstico preparado, no como resultado.
+
+El caso testigo se re-verificó en lectura el 2026-12-12 (clave enmascarada; QID `01c90929…`):
+
+| Versión | Corte | `INDICE_AHORRO` | `PAYLOAD_HASH` (prefijo) | Rol en el instante C1 |
+|---|---|---:|---|---|
+| v1 | C0 | 2.8733 | `4a23e320` | versión superada; excluida del predictor |
+| v2 | C1 | 3.1606 | `02ff4844` | **predictor seleccionado** |
+| v3 | C2 | 3.5916 | `6cf3d7a6` | corrección posterior; excluida del predictor |
+
+`V_PC4_PIT_EXAMEN_V2`: 495 filas / 495 unidades; 3 targets nulos; 0 filas con `FECHA_DISPONIBLE > INSTANTE_PREDICCION`. Para el caso testigo: `AHORRO_DISPONIBLE = 3.1606`, `RESULTADO_FUTURO = 3.0526`, `TARGET_CAIDA_M12 = 1`, `FECHA_DISPONIBLE = INSTANTE_PREDICCION = 2026-11-29 14:27:31.531` (QID `01c90929…` / `01c9092a…`). F2 permanece **PARTIAL**: se acredita la exclusión de una corrección tardía en un instante real, pero no la disponibilidad de negocio ni la madurez de etiquetas para todo el dataset, ni tres particiones temporales reales.
+
+No se repite la prueba sintética adicional: la evidencia existente cubre el caso con precisión y no se escribió en objetos heredados.
+
+### Ventanas por fase y comparación equivalente (R3)
+
+| Fase / modelo | Ventana de predicción o asignación | Ventana de features | Cutoff de ajuste | Disponibilidad efectiva | Madurez de etiqueta | Corte | Población | Exclusiones | Evidencia |
+|---|---|---|---|---|---|---|---|---|---|
+| M1 TRAIN | cohortes 1–5, meses 1–11 | `month <= m` | ordinal (cohortes 1–5) | asumida, no acreditada | no demostrable | `m1-liab-v1` | 4 441 784 pares | cohortes 6 y 8; mes 12 como origen | §2.4.1, §2.14 |
+| M1 VALIDATION | cohorte 7, `m11→m12` | `m <= 11` | ordinal (cohorte 7) | asumida, no acreditada | existencia sí; madurez no | `m1-liab-v1` | 86 194 pares | 2 941 ventanas incompletas en la reservada | §2.14; `03_comparacion_m1.md` |
+| M1 TEST reservada | cohorte 9, `m11→m12` | `m <= 11` | congelado antes de abrir | asumida, no acreditada | existencia sí; madurez no | `m1-liab-v1` | 88 047 pares | abierta una sola vez; sin reserva nueva | §2.12; `03_comparacion_m1.md` |
+| Persistencia | misma que M1 | misma | no aplica | misma | misma | `m1-liab-v1` | misma lista elegible | mismas | `B3_comparacion_modelos.csv` |
+| M2 VALIDATION | cohorte 7, ventana meses 9–11 | tres meses consecutivos | congelado | publicación descriptiva | no aplica (segmentación) | `m2-savings-ordinal-v1` | 84 220 entidades | sin etiqueta supervisada | `03_comparacion_m2.md` |
+| M2 reservada | cohorte 9, ventana meses 9–11 | tres meses consecutivos | congelado antes de abrir | publicación descriptiva | no aplica (segmentación) | `m2-savings-ordinal-v1` | 86 420 de 89 361 elegibles | una sola evaluación | `03_comparacion_m2.md` |
+| `SIGN_REFERENCE` | misma que M2 | misma | no aplica | misma | misma | `m2-savings-ordinal-v1` | misma población/ventana | mismas | `B3_comparacion_modelos.csv` |
+
+M1 se compara con persistencia sobre la misma lista elegible y ventana ordinal; M2 se compara con `SIGN_REFERENCE` sobre la misma población/ventana. **M1 no se compara con M2.** La separación por cohortes es una prueba fuera de muestra de **población**, no una prueba de generalización temporal.
+
+### Prueba de insuficiencia y decisión
+
+- **Instantes con fecha verificada:** 1 (C1 del caso PC4). **Ventanas calendáricas reales para el dataset:** 0. **Etiquetas con `mature_at` verificado:** 0. **Campos sin fecha de negocio/disponibilidad:** `savings_index`, `target_savings`, `attrition` y atributos estáticos de `customers`.
+- El TEST original (cohorte 9) ya fue observado; no se recorta ni se reutiliza como ciego. No existe una ventana reservada nueva.
+- Un split aleatorio, fechas artificiales o una asignación `1..9` no resuelven la insuficiencia: cambiarían el régimen sin acreditar calendario ni madurez.
+- **Decisión:** C2.4 y C3.3 permanecen **PARTIAL**. Se conserva la comparación equivalente dentro del régimen ordinal y se documenta el límite. Cerrarlas exigiría tres ventanas reales con cutoff y no solapamiento indebido, etiquetas maduras al cutoff, una ventana posterior realmente no consultada y autorización explícita de I1. No se reentrena ni se abre una nueva prueba en este trabajo.
+- Valores históricos de control (no metas de mejora): M1 MAE TEST 0.335440 vs persistencia 0.311903 (88 047); M2 separación η² 0.285327 vs 0.086912 (86 420 de 89 361).
