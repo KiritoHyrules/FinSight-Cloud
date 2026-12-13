@@ -27,8 +27,10 @@ Regla aplicada: el repositorio público no lleva credenciales, account locators,
 | Publicaciones reales | M1 86 516 y M2 84 220 bajo `EXPERIMENTAL_ORDINAL`; 170 736 filas | B4/B7; informe §4 |
 | PC3 · entrega y manifiesto | paquete 2026-11-29 SHA-256 `9A3AAC5D…`; `B_C3` `L3` `PUBLISHED`; manifiesto 18/18 | B1; informe §1.1/§1.5 |
 | F2 · caso testigo | C0 2.8733, C1 3.1606, C2 3.5916; predictor C1; PIT V2 495/495, 3 nulos, 0 fugas | informe §2.10/§2.15; QID `01c90929…`, `01c9092a…` |
-| A1 · auditoría R4 | hash 170 736/0 mismatches; control negativo PASS; frescura 7 944 min (>1 440, zona LA); cobertura M1 100 %, M2 95.5818 % y 100 % elegible | `docs/evidencias/A1_A2_monitoreo_I2.md`; QID `01c9091f…`, `01c90920…`, `01c90921…` |
-| Pruebas del repositorio | 95 OK; 4 cuerpos de procedimiento compilan; M2 `bbd2d792…` | `tests/`, `tests/check_sql_procedures.py`, `models/m2/frozen_config.py` |
+| A1 · auditoría R4 | hash 170 736/0 mismatches; control negativo PASS; frescura 7 991 min (>1 440, zona LA); cobertura M1 100 %, M2 95.5818 % y 100 % elegible | `docs/evidencias/A1_A2_monitoreo_I2.md`; QID `01c9091f…`, `01c90920…`, `01c90921…` |
+| T1 · guarda previa | procedimiento por lote recompone `CANDIDATE/EXPERIMENTAL`; válido `PUBLISHED`; discrepante/nulo `VALIDATION_BLOCKED` con puntero intacto; desplegado en `DEV_I2` | `tests/test_publish_guard.py`; QID `01c90946…`, `01c90948…`, `01c9094c…` |
+| T2 · frescura real | `AGE_MIN_PST 7 991`, `AGE_MIN_UTC 8 471`; código del tablero actualizado; visual `BLOCKED` por permisos de app | `app/finsight_dashboard.py`; `tests/test_dashboard_freshness.py`; QID `01c9094f…` |
+| Pruebas del repositorio | 100 OK; 4 cuerpos de procedimiento compilan; M2 `bbd2d792…` | `tests/`, `tests/check_sql_procedures.py`, `models/m2/frozen_config.py` |
 
 ## 3. Matrices: estado y responsable
 
@@ -55,16 +57,16 @@ Regla aplicada: el repositorio público no lleva credenciales, account locators,
 | 03 comparación | M1 y M2, referencia, métricas, cobertura, errores, límite cronológico | consolidada |
 | 04 publicación y tablero | pipeline, punteros, permisos, tablero y monitoreo | consolidada |
 | 05 resultados y limitaciones | resultados, límites, evidencia faltante, próximos pasos | consolidada |
-| Anexos | checklist A, registros B, rúbrica y evidencia visual | consolidada; PDF pendiente |
+| Anexos | checklist A, registros B, r?brica y evidencia visual | consolidada; DOCX/PDF generados |
 
 ## 5. Qué falta y de quién depende
 
 1. Portada con nombres, códigos UNI y sección — los tres integrantes.
 2. Acceso efectivo del evaluador con una identidad distinta de la del propietario — I1/I3; hoy `BLOCKED`.
-3. Exportación PDF desde el DOCX recibido y verificación visual — I1.
+3. Alojamiento y enlace del `INFORME_FINAL_G9_CORREGIDO.pdf` (ya generado, 39 p?ginas) - I1.
 4. F2 completa y disponibilidad histórica con fechas/madurez reales — depende de una fuente con `available_at`/`mature_at` y de I1.
 5. C2.4/C3.3: tres ventanas calendáricas reales y una reserva nueva no consultada — requiere autorización de I1.
-6. A1: guarda de `payload_hash` previa a la promoción — requiere corrección autorizada y prueba aislada.
+6. T2: despliegue y verificación visual de la frescura real en el tablero — I3; hoy `BLOCKED` porque la app es de `R_AUDITOR` y I2 solo tiene `USAGE`.
 
 ## 6. Cómo se verifica
 

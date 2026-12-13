@@ -122,6 +122,24 @@ WHERE SCENARIO = 'STALE_25H' AND CONDITION = 'FRESHNESS'
 ORDER BY CHECKED_AT DESC, RUN_ID DESC
 LIMIT 1
 """
+# Frescura real de la publicación vigente. published_at es TIMESTAMP_NTZ y se
+# guardó con la zona de sesión (America/Los_Angeles, evidencia contemporánea).
+# Se muestran dos lecturas: la soportada (LA -> UTC) y la alternativa (NTZ ya
+# en UTC). No se actualiza published_at ni se republica.
+REAL_FRESHNESS_QUERY = """
+SELECT
+  MIN(PUBLISHED_AT) AS PUBLISHED_AT,
+  COUNT(*) AS ROW_COUNT,
+  DATEDIFF('minute',
+    CONVERT_TIMEZONE('America/Los_Angeles', 'UTC', MIN(PUBLISHED_AT)),
+    CONVERT_TIMEZONE('UTC', CURRENT_TIMESTAMP())::TIMESTAMP_NTZ) AS AGE_MIN_PST,
+  DATEDIFF('minute',
+    MIN(PUBLISHED_AT),
+    CONVERT_TIMEZONE('UTC', CURRENT_TIMESTAMP())::TIMESTAMP_NTZ) AS AGE_MIN_UTC,
+  CURRENT_TIMESTAMP() AS SESSION_TS
+FROM EXAMEN_G9.DEV_I2.V_O2_PUBLISHED_EXPERIMENTAL_ORDINAL
+WHERE MODEL_TASK IN ('M1', 'M2')
+"""
 
 
 def viewer_scope():
@@ -292,6 +310,35 @@ def show_alert(session):
     st.caption(f"Responsable {alert['RESPONSIBLE']} · {alert['CHECKED_AT']} UTC")
 
 
+def show_real_freshness(session):
+    rows = read_rows(session, REAL_FRESHNESS_QUERY)
+    if not rows:
+        st.info("No hay una publicación vigente para evaluar frescura.")
+        return
+    row = rows[0]
+    age = row["AGE_MIN_PST"]
+    alternative = row["AGE_MIN_UTC"]
+    threshold = 1440
+    if age is None:
+        st.info("Frescura real no evaluable: published_at ausente.")
+        return
+    message = f"Frescura real · {age:g} min observados · umbral {threshold:g} min"
+    if age > threshold:
+        st.warning(message)
+        st.write("Acción: marcar la publicación como obsoleta; no promover nuevas "
+                 "corridas sin revisar el corte. Responsable: I2.")
+    else:
+        st.success(message)
+    st.caption("Zona histórica soportada: America/Los_Angeles (UTC−8), según evidencia "
+               "contemporánea. La zona de la sesión actual no acredita la histórica.")
+    if alternative is not None:
+        st.caption(f"Si el TIMESTAMP_NTZ se interpretara como UTC, la edad sería "
+                   f"{alternative:g} min; ambas lecturas se muestran separadas.")
+    st.caption(f"Sesión actual: {row['SESSION_TS']} · published_at: {row['PUBLISHED_AT']} "
+               "· no se modificó el timestamp ni se republicó.")
+    st.caption("Evidencia: docs/evidencias/A1_A2_monitoreo_I2.md §Revalidación 2026-12-12.")
+
+
 def main():
     st.set_page_config(page_title="FinSight Cloud", layout="wide")
     st.title("FinSight Cloud")
@@ -315,6 +362,10 @@ def main():
         st.header("Publicaciones experimentales")
         month = st.selectbox("Mes ordinal de la cohorte 7", (11, 10))
         predictions = show_experimental(session, month)
+
+        st.header("Frescura real de la publicación vigente")
+        st.caption("Cálculo de solo lectura; no actualiza published_at ni republica")
+        show_real_freshness(session)
 
         st.header("Alerta de frescura")
         st.caption("Escenario controlado F7")

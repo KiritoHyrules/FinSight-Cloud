@@ -378,6 +378,7 @@ DECLARE
   V_COUNT_CAND        NUMBER DEFAULT 0;
   V_DISTINCT_META     NUMBER DEFAULT 0;
   V_INVALID_CAND      NUMBER DEFAULT 0;
+  V_BAD_PAYLOAD_HASH  NUMBER DEFAULT 0;
   V_MODEL_TASK        VARCHAR;
   V_MODEL_VERSION     VARCHAR;
   V_INPUT_CUT         VARCHAR;
@@ -544,6 +545,41 @@ BEGIN
       'CONSUMER requires DATE_VERIFIED v0.1 publications'
     );
     RETURN 'VALIDATION_BLOCKED';
+  END IF;
+
+  -- R4/T1 · guarda previa a la promoción. La huella canónica del candidato se
+  -- generó con status 'CANDIDATE' y use_status 'EXPERIMENTAL'; el lote se
+  -- recompone con la misma semántica antes de insertar la publicación o mover
+  -- el puntero. Un hash nulo o discrepante bloquea el conjunto completo.
+  -- La ruta DATE_VERIFIED v0.1 conserva su contrato y no se reescribe aquí.
+  IF (V_INSTANT_KIND = 'ORDINAL_EXPERIMENTAL') THEN
+    SELECT COUNT(*)
+      INTO :V_BAD_PAYLOAD_HASH
+      FROM EXAMEN_G9.DEV_I2.O2_SCORING_CANDIDATE c
+     WHERE c.run_id = :P_RUN_ID
+       AND (
+         c.payload_hash IS NULL
+         OR EXAMEN_G9.DEV_I2.O2_CANONICAL_PAYLOAD_HASH_ORDINAL(
+              c.model_task, c.model_version, c.entity_key, c.axis_version,
+              c.prediction_cohort, c.prediction_month, c.horizon, c.input_cut,
+              c.dataset_version, c.result_kind, c.result_num, c.result_label,
+              c.score, 'CANDIDATE', 'EXPERIMENTAL', c.input_hash
+            ) IS NULL
+         OR c.payload_hash IS DISTINCT FROM EXAMEN_G9.DEV_I2.O2_CANONICAL_PAYLOAD_HASH_ORDINAL(
+              c.model_task, c.model_version, c.entity_key, c.axis_version,
+              c.prediction_cohort, c.prediction_month, c.horizon, c.input_cut,
+              c.dataset_version, c.result_kind, c.result_num, c.result_label,
+              c.score, 'CANDIDATE', 'EXPERIMENTAL', c.input_hash
+            )
+       );
+
+    IF (V_BAD_PAYLOAD_HASH > 0) THEN
+      CALL EXAMEN_G9.DEV_I2.O2_WRITE_AUDIT(
+        :V_REP_OP, :P_RUN_ID, :V_MODEL_TASK, NULL, NULL, NULL, 'PUBLISH_BLOCKED', 'PUBLISHED',
+        'payload_hash recomposition mismatch or null; publication and pointer untouched'
+      );
+      RETURN 'VALIDATION_BLOCKED';
+    END IF;
   END IF;
 
   V_PUBLICATION_ID := UUID_STRING();

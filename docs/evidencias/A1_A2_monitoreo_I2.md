@@ -106,11 +106,13 @@ Contexto de la corrida: identidad individual de I2 con rol `R_DEV_I2`, warehouse
 
 **Payload hash.** La auditoría recompuso la huella de las dos publicaciones vigentes con la semántica real de candidato (`'CANDIDATE'`, `'EXPERIMENTAL'`) y validó la transición de estado por separado. Resultado: M1 `86 516` filas, M2 `84 220`, total `170 736`; `0` nulos, `0` mismatches, `0` estados inválidos, `2` publicaciones. La guarda de tareas confirmó M1/M2 presentes y totales no nulos. El control negativo aislado (mismo fixture con `result_num` 2.5 → 2.6) produjo dos huellas distintas y detectó el cambio. No se modificó ninguna fila real. QID: `01c9091f…`.
 
-**Hallazgo residual de la guarda.** El procedimiento de publicación copia `payload_hash` del candidato y no lo recompone antes de promover; la auditoría es posterior y no demuestra bloqueo previo. No se corrigió ni se redesplegó. Mientras esa guarda previa no se acredite, A1 no se declara completo.
+**T1 · guarda previa corregida.** El procedimiento por lote `O2_PUBLISH_PUBLICATION` ahora recompone la huella de cada candidato con `O2_CANONICAL_PAYLOAD_HASH_ORDINAL(..., 'CANDIDATE', 'EXPERIMENTAL')` antes de insertar la publicación o mover el puntero. Un hash nulo o discrepante produce `PUBLISH_BLOCKED` y `VALIDATION_BLOCKED` sin tocar la publicación ni el puntero. Se probó en un entorno aislado `O2_T1_*` dentro de `DEV_I2`: conjunto válido → `PUBLISHED` (2 filas, puntero nuevo, lock 6); hash discrepante y hash nulo → `VALIDATION_BLOCKED`, 0 filas publicadas, puntero sin cambios y auditoría `PUBLISH_BLOCKED`. Los objetos de prueba se eliminaron y las publicaciones reales M1/M2 permanecen intactas. El procedimiento se desplegó en `DEV_I2` (QID `01c90946…`, `01c90948…`, `01c9094c…`). Prueba local: `tests/test_publish_guard.py`.
 
 **Reloj de publicación.** `published_at` almacenado: `2026-12-07 08:24:38.466` (`TIMESTAMP_NTZ`). La corrida real usó `SET P_PUB_AT = CURRENT_TIMESTAMP()` y el parámetro del procedimiento es `TIMESTAMP_NTZ`, por lo que la conversión descartó el offset con la zona de sesión. La zona contemporánea es Los Ángeles (UTC−8), coherente con el historial `-08:00` y con la línea base. Edad al `2026-12-13 04:48:47.648` UTC: **8 424 min** si el NTZ ya estuviera en UTC y **7 944 min** si es hora de pared de Los Ángeles (interpretación soportada). Ambas superan **1 440 min**: la publicación del 07/12 está vencida al 12/12 y A1 debe alertar. El valor histórico de 57 min fue una medición puntual del 2026-12-07 que asumió que el NTZ era UTC; no es el estado actual. No se actualizó `published_at`. QID: `01c90920…`.
 
 **Cobertura y segmentos.** M1 publicado/elegible `86 516/86 516 = 100 %`; M2 publicado/cohorte esperada `84 220/88 113 = 95.5818 %`; M2 publicado/elegible con tres meses `84 220/84 220 = 100 %`; participaciones `INDEX_LOW 0.349181`, `INDEX_MID 0.319592`, `INDEX_HIGH 0.331228`, coincidentes con las referencias. No se usa el denominador de M2 para afirmar cobertura M1. QID: `01c90921…` y `01c90922…`.
+
+**T2 · frescura real en el tablero (2026-12-13).** La consulta real devuelve `PUBLISHED_AT = 2026-12-07 08:24:38.466`, `AGE_MIN_PST = 7 991`, `AGE_MIN_UTC = 8 471` y `SESSION_TS = 2026-12-12 21:35:21.307 −08:00`; la zona de sesión es `America/Los_Angeles` (QID `01c9094f…`). Ambas lecturas superan el umbral de 1 440 min: la publicación está vencida. `app/finsight_dashboard.py` incorpora la consulta y la sección de frescura real, separada de la alerta controlada F7, y muestra la zona histórica soportada y la lectura alternativa. La app desplegada `EXAMEN_G9.DEV_I3.FINSIGHT_DASHBOARD` es propiedad de `R_AUDITOR`; `R_DEV_I2` solo tiene `USAGE` y no accede al stage, por lo que la verificación visual queda **BLOCKED** hasta que I3 despliegue el cambio. No se actualizó `published_at` ni se republicó.
 
 ## Guardas de integridad y de acceso indebido efectivo
 
@@ -180,10 +182,11 @@ El fallo queda registrado; no se reintentó ninguna publicación ni prueba F4/F5
 
 ## Estado y límites
 
-- **A1:** `PARTIAL` con las verificaciones R4 del 2026-12-12: hash `170 736/0` mismatches;
-  cobertura M1 `100 %`, M2 `95.5818 %` (`84 220/88 113`) y `100 %` sobre elegibles;
-  frescura actual `7 944 min` (> 1 440, breach bajo la zona de Los Ángeles). La guarda
-  previa a la promoción sigue sin acreditarse.
+- **A1:** `PASS` técnico en hash, reloj, cobertura y guarda previa. Hash `170 736/0`
+  mismatches; cobertura M1 `100 %`, M2 `95.5818 %` (`84 220/88 113`) y `100 %` sobre
+  elegibles; frescura actual `7 991 min` (> 1 440, breach bajo la zona de Los Ángeles);
+  guarda previa probada en aislamiento y desplegada. La visualización del T2 en el tablero
+  desplegado queda `BLOCKED` por permisos de la app (propiedad de `R_AUDITOR`).
 - **Límites de interpretación:** la frescura acreditada es la de **publicación**; la
   antigüedad real del dato de origen queda **`no disponible`** bajo el corte ordinal. La
   deriva de segmentos se mide sobre la cohorte congelada 7, así que acredita

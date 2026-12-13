@@ -31,7 +31,7 @@ Estado del informe, matrices, rúbrica y trazabilidad con lo **ya integrado en `
 3. ~~Manifiesto del pipeline real~~ — **cumplido**: `docs/evidencias/MANIFIESTO_GOBERNADO_P2.md` con identidad, versiones, huellas, población, `run_id`, `publication_id` y conteos por etapa (`f5a6b90`).
 4. ~~Reconciliación X0~~ — **cumplida**: cuatro `publication_id` con `run_id`, `operation_id` y evidencia por fila en §8 de `O2_aceptacion_I2.md`.
 5. ~~Aceptación del dashboard~~ — **cumplida**: F1/F5/F6/F8 con dos sesiones reales y tablero cerrado en `182579b`.
-6. ~~Monitoreo integrado~~ — **cumplido con límite**: A1/A2/F7 demostrados; la auditoría R4 del 2026-12-12 verificó hash, reloj y cobertura; A1 sigue `PARTIAL` por la guarda previa a la promoción.
+6. ~~Monitoreo integrado~~ — **cumplido con límite**: A1/A2/F7 demostrados; la auditoría R4 verificó hash, reloj y cobertura; la guarda previa a la promoción quedó implementada, probada en aislamiento y desplegada. La visualización del T2 queda `BLOCKED` por permisos de la app (propiedad de `R_AUDITOR`).
 
 ## 4. Qué no se va a declarar
 
@@ -58,7 +58,7 @@ Estado a `6bb8b6c`, sin contar lo que está en PRs abiertos.
 | F4 | Reenvío idempotente | `IDEMPOTENT_NOOP` documentado sobre publicaciones reales | — | I2 |
 | F5 | Restauración y corte BI conservado | Restauración gobernada y de dos versiones (sintética), «Predicción no disponible» y aceptación visual del 2026-12-07 (11→10→11, seis KPI de C2 invariantes) | — | I3 |
 | F6 | Dos perfiles, filtros antes de agregar | Dos sesiones reales U+V y U; V excluido en pantalla, detalle y exportación (`182579b`) | — | I3 |
-| F7 | Monitoreo y alerta | A1 definido y alerta mostrada en el tablero (1500 vs 1440 min, acción y responsable); `payload_hash` recompuesto (170 736/0 mismatches) y zona de `published_at` auditada (2026-12-12) | Queda la guarda previa a la promoción y la frescura actual: la publicación del 07/12 supera 1 440 min al 12/12 | I2 e I3 |
+| F7 | Monitoreo y alerta | A1 definido y alerta mostrada en el tablero (1500 vs 1440 min, acción y responsable); `payload_hash` recompuesto (170 736/0 mismatches), zona de `published_at` auditada (2026-12-12) y guarda previa a la promoción implementada/probada/desplegada | La frescura real del 07/12 supera 1 440 min y la visualización del T2 queda `BLOCKED` por permisos de la app | I2 e I3 |
 | F8 | Decisión humana reproducible | Dos decisiones en C1 y C2 con KPI y modelo, CSV coincidente y trazabilidad numérica en el informe 5 | Exploración agregado→detalle, que es de U2 | I3 |
 | F9 | Trazabilidad en cuatro etapas | Documentada sobre publicaciones reales | — | I2 |
 
@@ -84,7 +84,7 @@ Regla de honestidad para la defensa: lo que no tenga evidencia integrada se dice
 ## 8. Verificación final de acceso y reproducibilidad
 
 1. `git status` limpio y `main` en el SHA del cierre.
-2. `python -m unittest discover -s tests` → 95 OK; `python tests/check_sql_procedures.py` → 4 cuerpos compilan.
+2. `python -m unittest discover -s tests` → 100 OK; `python tests/check_sql_procedures.py` → 4 cuerpos compilan.
 3. Artefactos: `python models/m2/frozen_config.py` reproduce `bbd2d792…`; SHA-256 del JSON con normalización LF `a2d5ac86…`; `M1_FREEZE` conserva `3d53685a…`.
 4. Informe y evidencias: abrir el enlace con una identidad autorizada **distinta del propietario** y confirmar vigencia al 14/12.
 5. Tablero: dos selecciones reproducibles, mismos filtros, exportación comparable contra B3.
@@ -104,8 +104,8 @@ Faltan solo datos que no se inventan: nombres completos y códigos UNI de los tr
 ## 11. Limitaciones declaradas al cierre de I2
 
 - **Zona de `published_at`.** El procedimiento asigna `CURRENT_TIMESTAMP()` a una columna `TIMESTAMP_NTZ` sin fijar la zona de sesión. La auditoría R4 del 2026-12-12 acreditó que la sesión es `America/Los_Angeles` (UTC−8) y que la publicación del 07/12 acumula 7 944 min al 12/12 (u 8 424 min si el NTZ ya estuviera en UTC): en ambos casos supera el umbral de 1 440 min. El tablero debe mostrar el estado real de frescura, no el valor histórico de 57 min. No se actualizó `published_at`.
-- **`payload_hash`**: la recomposición canónica se ejecutó el 2026-12-12 sobre 170 736 filas con 0 mismatches y control negativo PASS. Queda pendiente la guarda **previa** a la promoción: el procedimiento copia la huella del candidato y la verificación es posterior.
-- **Matrices B1, B4 y B7**: consolidadas e integradas (`246f051`). Las filas A1 de B1 y B7 se actualizaron con la auditoría R4; siguen `PARTIAL` por la guarda previa a la promoción, no por falta de recomposición.
+- **`payload_hash`**: la recomposición canónica se ejecutó el 2026-12-12 sobre 170 736 filas con 0 mismatches y control negativo PASS. La guarda **previa** a la promoción se implementó en el procedimiento por lote, se probó en aislamiento (`O2_T1_*`: válido publica; discrepante/nulo bloquea sin tocar puntero) y se desplegó en `DEV_I2`. Las publicaciones reales siguen intactas.
+- **Matrices B1, B4 y B7**: consolidadas e integradas (`246f051`). Las filas A1 de B1 y B7 se actualizaron con la auditoría R4 y la guarda T1; el bloqueo restante es la verificación visual del T2, no la recomposición.
 - **F2**: parcial, con el caso testigo ejecutado y re-verificado; el protocolo genérico no se ejecuta porque exigiría inventar fechas de predicción.
 - **M1 no supera la persistencia** y **M2 es experimental y descriptivo**; no hay equivalencia poblacional acreditada entre los KPI descriptivos y las salidas ordinales.
 
@@ -115,5 +115,7 @@ Faltan solo datos que no se inventan: nombres completos y códigos UNI de los tr
 - **Evidencia sanitarizada:** `docs/evidencias/REMEDIACION_EF_G09.md` responde las siete observaciones con estado técnico, QID prefijados y límites.
 - **R1:** entrega PC3 2026-11-29 (paquete SHA-256 `9A3AAC5D…`), `B_C3` `L3` `PUBLISHED`; manifiesto PC3 18/18 y handoff PC4 146/146; sin commit/tag Git y sin lectura directa de `PC3_G9`/`PC3_E`.
 - **R2/R3:** caso testigo re-verificado (C0 2.8733, C1 3.1606, C2 3.5916) y PIT V2 (495/495, 3 nulos, 0 fugas); F2 y las ventanas calendáricas siguen `PARTIAL` con prueba de insuficiencia.
-- **R4:** hash 170 736 filas / 0 mismatches / control negativo PASS; reloj auditado (sesión Los Ángeles; 7 944 min > 1 440 al 12/12); cobertura M1 100 %, M2 95.5818 % y 100 % elegible; guarda previa a la promoción pendiente.
+- **R4:** hash 170 736 filas / 0 mismatches / control negativo PASS; reloj auditado (sesión Los Ángeles; 7 991 min > 1 440 al 12/12); cobertura M1 100 %, M2 95.5818 % y 100 % elegible.
+- **T1:** guarda previa a la promoción implementada en `04_procedimiento_publicacion.sql`, probada en aislamiento (válido `PUBLISHED`; discrepante/nulo `VALIDATION_BLOCKED` con puntero intacto), desplegada en `DEV_I2`; publicaciones reales M1/M2 intactas. Pruebas locales `tests/test_publish_guard.py`.
+- **T2:** consulta real de frescura (`AGE_MIN_PST 7 991`, `AGE_MIN_UTC 8 471`; sesión Los Ángeles) y código del tablero actualizado. La verificación visual queda `BLOCKED` porque la app es de `R_AUDITOR` y `R_DEV_I2` solo tiene `USAGE`.
 - **R5:** acceso del evaluador `BLOCKED` hasta identidad real y sesión distinta del propietario; no se simula.
