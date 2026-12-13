@@ -100,6 +100,18 @@ Por tanto, acredita **reproducibilidad y ausencia de corrupción o sesgo de asig
 publicación**, pero **no constituye una medición de deriva poblacional inter-cohorte ni de
 degradación temporal futura**: eso requerirá nuevas cohortes maduras y no se declara aquí.
 
+### Revalidación 2026-12-12 (R4, solo lectura)
+
+Contexto de la corrida: identidad individual de I2 con rol `R_DEV_I2`, warehouse `WH_PC4`, base `EXAMEN_G9`, esquema `DEV_I2`, Snowflake `10.44.101`; `SHOW PARAMETERS LIKE 'TIMEZONE' IN SESSION` devolvió `America/Los_Angeles`; `WH_PC4` estaba `SUSPENDED`, X-Small y `auto_suspend=60`. QID de contexto: `01c9091f…`.
+
+**Payload hash.** La auditoría recompuso la huella de las dos publicaciones vigentes con la semántica real de candidato (`'CANDIDATE'`, `'EXPERIMENTAL'`) y validó la transición de estado por separado. Resultado: M1 `86 516` filas, M2 `84 220`, total `170 736`; `0` nulos, `0` mismatches, `0` estados inválidos, `2` publicaciones. La guarda de tareas confirmó M1/M2 presentes y totales no nulos. El control negativo aislado (mismo fixture con `result_num` 2.5 → 2.6) produjo dos huellas distintas y detectó el cambio. No se modificó ninguna fila real. QID: `01c9091f…`.
+
+**Hallazgo residual de la guarda.** El procedimiento de publicación copia `payload_hash` del candidato y no lo recompone antes de promover; la auditoría es posterior y no demuestra bloqueo previo. No se corrigió ni se redesplegó. Mientras esa guarda previa no se acredite, A1 no se declara completo.
+
+**Reloj de publicación.** `published_at` almacenado: `2026-12-07 08:24:38.466` (`TIMESTAMP_NTZ`). La corrida real usó `SET P_PUB_AT = CURRENT_TIMESTAMP()` y el parámetro del procedimiento es `TIMESTAMP_NTZ`, por lo que la conversión descartó el offset con la zona de sesión. La zona contemporánea es Los Ángeles (UTC−8), coherente con el historial `-08:00` y con la línea base. Edad al `2026-12-13 04:48:47.648` UTC: **8 424 min** si el NTZ ya estuviera en UTC y **7 944 min** si es hora de pared de Los Ángeles (interpretación soportada). Ambas superan **1 440 min**: la publicación del 07/12 está vencida al 12/12 y A1 debe alertar. El valor histórico de 57 min fue una medición puntual del 2026-12-07 que asumió que el NTZ era UTC; no es el estado actual. No se actualizó `published_at`. QID: `01c90920…`.
+
+**Cobertura y segmentos.** M1 publicado/elegible `86 516/86 516 = 100 %`; M2 publicado/cohorte esperada `84 220/88 113 = 95.5818 %`; M2 publicado/elegible con tres meses `84 220/84 220 = 100 %`; participaciones `INDEX_LOW 0.349181`, `INDEX_MID 0.319592`, `INDEX_HIGH 0.331228`, coincidentes con las referencias. No se usa el denominador de M2 para afirmar cobertura M1. QID: `01c90921…` y `01c90922…`.
+
 ## Guardas de integridad y de acceso indebido efectivo
 
 Además de las tres señales monitoreadas, la corrida real se apoya en guardas verificadas
@@ -110,9 +122,10 @@ que no son métricas de desempeño.
 - **Unicidad de la clave lógica ordinal:** `0` duplicados en `170 736` filas.
 - **Nulos indebidos:** `0` (`entity_key`, `input_hash`, `payload_hash`, `operation_id` e
   identidad ordinal). Presencia no nula **no** acredita recomposición del hash.
-- **Recomposición de `payload_hash`: parcial / no ejecutada.** La corrida no recalculó el
-  hash canónico de una fila publicada ni lo comparó contra el almacenado; el procedimiento
-  de publicación incluye esa guarda, pero no se reejecutó aquí. No se declara cobertura total.
+- **Recomposición de `payload_hash`: verificada el 2026-12-12 para las publicaciones
+  vigentes.** `170 736` filas, `0` mismatches, `0` nulos y control negativo que detecta un
+  cambio de resultado (QID `01c9091f…`). La guarda **previa a la promoción** no está
+  acreditada: el procedimiento copia la huella del candidato y la auditoría es posterior.
 - **`prediction_at IS NULL` obligatorio** en `EXPERIMENTAL_ORDINAL`.
 - **Conciliación exacta entrada–salida:** `86 516` filas en `M1` y `84 220` en `M2 V1`.
 - **Inmutabilidad trazada:** `input_hash` y `config_hash` congelados por publicación.
@@ -167,8 +180,10 @@ El fallo queda registrado; no se reintentó ninguna publicación ni prueba F4/F5
 
 ## Estado y límites
 
-- **A1:** `PASS` sobre la corrida real M1 + M2 V1 (frescura, cobertura y deriva de
-  segmentos calculadas con denominadores independientes).
+- **A1:** `PARTIAL` con las verificaciones R4 del 2026-12-12: hash `170 736/0` mismatches;
+  cobertura M1 `100 %`, M2 `95.5818 %` (`84 220/88 113`) y `100 %` sobre elegibles;
+  frescura actual `7 944 min` (> 1 440, breach bajo la zona de Los Ángeles). La guarda
+  previa a la promoción sigue sin acreditarse.
 - **Límites de interpretación:** la frescura acreditada es la de **publicación**; la
   antigüedad real del dato de origen queda **`no disponible`** bajo el corte ordinal. La
   deriva de segmentos se mide sobre la cohorte congelada 7, así que acredita

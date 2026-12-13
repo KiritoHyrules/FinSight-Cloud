@@ -63,10 +63,10 @@ Este documento es el **contrato canónico** de A1. Los criterios no se reducen: 
 | Criterio del contrato | Implementación | Estado |
 |---|---|---|
 | Cobertura con denominador independiente | 84 220 / 88 113 en la corrida real | cumplido |
-| Antigüedad de publicación | `published_at` contra el instante de consulta | cumplido, con normalización de tipos pendiente en el README |
+| Antigüedad de publicación | `published_at` contra el instante de consulta; revalidada el 2026-12-12 | cumplido; la marca `07/12 08:24:38` supera `1 440 min` al `12/12` bajo la zona de Los Ángeles (breach actual, sin refrescar `published_at`) |
 | Antigüedad real de los datos | no disponible para el corte ordinal; declarado como limitación | pendiente por diseño, no por omisión |
-| Integridad: `payload_hash` recomputado y duplicados | duplicados verificados; recomposición no acreditada | **parcial** |
+| Integridad: `payload_hash` recomputado y duplicados | duplicados verificados; recomposición `170 736` filas / `0` mismatches / control negativo PASS (2026-12-12) | **verificado en auditoría posterior; guarda previa a promoción pendiente** |
 | Tipo de resultado | revisto en el manifiesto | cumplido |
 | Acceso indebido efectivo | verificación por rol en las vistas | parcial hasta la comprobación de I3 |
 
-Mientras una fila diga «parcial» o «pendiente», A1 no se declara completo.
+Mientras una fila diga «parcial» o «pendiente», A1 no se declara completo. La revalidación R4 del 2026-12-12 no cambia ese criterio: mejora la evidencia de hash y reloj, pero la guarda previa a la promoción no se demuestra con una verificación posterior.
